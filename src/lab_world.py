@@ -518,7 +518,11 @@ def lean_source(cases):
 
 
 def find_lake():
-    for p in (shutil.which("lake"), os.path.expanduser("~/.elan/bin/lake")):
+    for p in (
+        shutil.which("lake"),
+        os.path.expanduser("~/.elan/bin/lake"),
+        os.path.expanduser("~/.elan/bin/lake.exe"),
+    ):
         if p and os.path.exists(p):
             return p
     return None

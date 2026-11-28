@@ -1,0 +1,78 @@
+{
+  "version": "v1",
+  "description": "Frozen held-out natural-language OOD templates and synonym lexicon for the language-geometry interface generalization study (kept separate from training template generation).",
+  "synonym_lexicon": {
+    "ring_substitutions": [
+      ["not in a ring", "outside any ring"],
+      ["in a ring", "within a ring"]
+    ],
+    "bond_substitutions": [
+      ["bonded to", "connected to"]
+    ],
+    "atom_head_noun": ["atom", "center"]
+  },
+  "group_ood_phrases": {
+    "heteroatom": "every heteroatom center (nitrogen, oxygen, or fluorine)",
+    "oxygen": "every oxygen center",
+    "nitrogen": "every nitrogen center",
+    "carbon": "every carbon center in the skeleton"
+  },
+  "templates": {
+    "force": [
+      {"id": "force_ood_00", "template": "Pulling force vector felt at {a}?"},
+      {"id": "force_ood_01", "template": "Which 3D force vector acts at {a}?"},
+      {"id": "force_ood_02", "template": "State the Cartesian force arrow acting upon {a}."},
+      {"id": "force_ood_03", "template": "How hard and in what 3D direction is {a} pulled?"},
+      {"id": "force_ood_04", "template": "Return the mechanical force vector at {a}."},
+      {"id": "force_ood_05", "template": "What force arrow pulls or pushes {a}?"},
+      {"id": "force_ood_06", "template": "Give the instantaneous 3D gradient force at {a}."},
+      {"id": "force_ood_07", "template": "Estimate the directional force acting right at {a}."},
+      {"id": "force_ood_08", "template": "Force vector experienced locally at {a}?"},
+      {"id": "force_ood_09", "template": "Write the 3D force vector felt at {a}."},
+      {"id": "force_ood_10", "template": "Specify the force components acting upon {a}."},
+      {"id": "force_ood_11", "template": "Mechanical load vector exerted at {a}?"}
+    ],
+    "diff": [
+      {"id": "diff_ood_00", "template": "Relative force vector at {a} after subtracting {b}?"},
+      {"id": "diff_ood_01", "template": "Force imbalance vector taking {a} minus {b}?"},
+      {"id": "diff_ood_02", "template": "Difference vector between the force at {a} and that at {b}?"},
+      {"id": "diff_ood_03", "template": "Take the force vector at {a} and deduct the force at {b}."},
+      {"id": "diff_ood_04", "template": "Force vector at {a} less the force vector at {b}?"},
+      {"id": "diff_ood_05", "template": "How much does the force at {a} exceed the force at {b} as a 3D vector?"},
+      {"id": "diff_ood_06", "template": "Vector gap obtained by subtracting the force at {b} from {a}?"},
+      {"id": "diff_ood_07", "template": "Compute the force arrow at {a} minus that at {b}."},
+      {"id": "diff_ood_08", "template": "Residual 3D force when {b} is subtracted from {a}?"},
+      {"id": "diff_ood_09", "template": "Deduct the force acting at {b} from the force acting at {a}."},
+      {"id": "diff_ood_10", "template": "Pairwise force difference taking {a} as positive and {b} as negative?"},
+      {"id": "diff_ood_11", "template": "3D force contrast: force felt at {a} minus force felt at {b}?"}
+    ],
+    "proj": [
+      {"id": "proj_ood_00", "template": "Signed axial force component at {a} pointing toward {b}?"},
+      {"id": "proj_ood_01", "template": "Resolve the force vector at {a} parallel to the line toward {b}."},
+      {"id": "proj_ood_02", "template": "Longitudinal part of the force at {a} along the axis toward {b}?"},
+      {"id": "proj_ood_03", "template": "Project the 3D force felt at {a} onto the ray directed toward {b}."},
+      {"id": "proj_ood_04", "template": "Axial vector component of the force at {a} aligned with {b}?"},
+      {"id": "proj_ood_05", "template": "Component of the force acting at {a} collinear with the vector to {b}?"},
+      {"id": "proj_ood_06", "template": "Parallel force vector at {a} along the internuclear axis toward {b}?"},
+      {"id": "proj_ood_07", "template": "Decompose the force at {a} and keep the vector along the line to {b}."},
+      {"id": "proj_ood_08", "template": "Vector share of the force at {a} directed along the axis to {b}?"},
+      {"id": "proj_ood_09", "template": "Directional projection of the force felt at {a} toward {b}?"},
+      {"id": "proj_ood_10", "template": "Along the axis pointing toward {b}, give the projected force acting at {a}."},
+      {"id": "proj_ood_11", "template": "Toward {b}, what is the axial component of the force felt at {a}?"}
+    ],
+    "group": [
+      {"id": "group_ood_00", "template": "Vector sum of forces acting across {grp}?"},
+      {"id": "group_ood_01", "template": "Combined pulling force vector over {grp}?"},
+      {"id": "group_ood_02", "template": "Aggregate 3D force vector summed across {grp}?"},
+      {"id": "group_ood_03", "template": "Resultant mechanical force vector acting on {grp}?"},
+      {"id": "group_ood_04", "template": "Sum all atomic force vectors belonging to {grp}."},
+      {"id": "group_ood_05", "template": "Collective 3D force arrow experienced by {grp}?"},
+      {"id": "group_ood_06", "template": "Total force vector accumulated over {grp}?"},
+      {"id": "group_ood_07", "template": "Add together the 3D forces acting at {grp}."},
+      {"id": "group_ood_08", "template": "Overall net force arrow across {grp} in this structure?"},
+      {"id": "group_ood_09", "template": "Cumulative Cartesian force vector over {grp}?"},
+      {"id": "group_ood_10", "template": "Fragment-level resultant force vector across {grp}?"},
+      {"id": "group_ood_11", "template": "Summed 3D force load acting over {grp}?"}
+    ]
+  }
+}

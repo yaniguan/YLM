@@ -215,21 +215,25 @@ def test_option_logprob_equals_manual_sum():
 
 
 def test_tiny_training_and_scoring_run(world):
+    prev_threads = torch.get_num_threads()
     torch.set_num_threads(1)
-    text = ("Q: x? A: yes\n" * 400)
-    model, losses = TQ.train(text, seed=0, steps=3, batch=2)
-    assert len(losses) == 3 and np.isfinite(losses).all()
-    items = world["items"][:24]
-    lps = TQ.evaluate(model, items)
-    assert set(lps) == set(TQ.LOGPROB_KEYS)
-    assert all(v.shape == (len(items), 4) and np.isfinite(v).all() for v in lps.values())
-    # the primary score is the plain sum over the unpadded option
-    it = items[0]
-    direct = TQ.option_logprob(model, [it["q"]] * 4, it["options"])
-    assert lps["lp"][0] == pytest.approx(direct, abs=1e-4)
-    corr = TQ.correct(lps, items)
-    assert set(corr) == set(TQ.SCORES)
-    assert (corr["primary"] == (lps["lp"].argmax(1) == [i["answer"] for i in items])).all()
+    try:
+        text = ("Q: x? A: yes\n" * 400)
+        model, losses = TQ.train(text, seed=0, steps=3, batch=2)
+        assert len(losses) == 3 and np.isfinite(losses).all()
+        items = world["items"][:24]
+        lps = TQ.evaluate(model, items)
+        assert set(lps) == set(TQ.LOGPROB_KEYS)
+        assert all(v.shape == (len(items), 4) and np.isfinite(v).all() for v in lps.values())
+        # the primary score is the plain sum over the unpadded option
+        it = items[0]
+        direct = TQ.option_logprob(model, [it["q"]] * 4, it["options"])
+        assert lps["lp"][0] == pytest.approx(direct, abs=1e-4)
+        corr = TQ.correct(lps, items)
+        assert set(corr) == set(TQ.SCORES)
+        assert (corr["primary"] == (lps["lp"].argmax(1) == [i["answer"] for i in items])).all()
+    finally:
+        torch.set_num_threads(prev_threads)
 
 
 def test_eval_v1_is_unchanged():

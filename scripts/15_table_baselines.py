@@ -18,6 +18,13 @@ def ms(v):
     return f"{np.mean(v):.4f} ± {np.std(v):.4f}" if len(v) > 1 else f"{v[0]:.4f}"
 
 
+def fmt_ig_cell(entry: dict) -> str:
+    if "cosine_ci95" in entry:
+        lo, hi = entry["cosine_ci95"]
+        return f"{entry['cosine_mean']:.4f} [{lo:.4f}, {hi:.4f}]"
+    return f"{entry['cosine_mean']:.4f} ± {entry['cosine_std']:.4f}"
+
+
 def main():
     out = [
         "# Post-v0 baselines (not part of the v0.1.0 release)",
@@ -43,7 +50,7 @@ def main():
     for label, names in rows:
         rs = load(names)
         if not rs:
-            out.append(f"| {label} | 0 | not run (queued multi-GPU; see Issues #56, #58) | - | - | - |")
+            out.append(f"| {label} | 0 | not run (not scheduled) | - | - | - |")
             continue
         t = [r["test"] for r in rs]
         eq = [x["force"]["eq_err_mean"] for x in t if x["force"]["eq_err_mean"] is not None]
@@ -76,34 +83,75 @@ def main():
     ig_path = "results/interface_generalization/results.json"
     if os.path.exists(ig_path):
         ig = json.load(open(ig_path, encoding="utf-8"))
+        n_ds = len(ig.get("data_seeds", [0]))
+        n_ms = len(ig.get("model_seeds", ig.get("seeds", [0, 1, 2])))
         out += [
             "",
-            "## Language-geometry interface generalization (`scripts/64_interface_generalization_study.py`, 3 seeds)",
+            f"## Language-geometry interface generalization (`scripts/64_interface_generalization_study.py`, {n_ds} data seeds x {n_ms} model seeds)",
             "",
-            "All four interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits:",
-            "",
-            "| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos | Rule parse rate (ID / OOD) |",
-            "|---|---|---|---|---|---|",
+            "All five interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits, evaluated on frozen held-out templates (`data/ood_templates_v1.json`). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items:",
         ]
         labels_ig = [
             ("Rule parser + O(3) executor (`rule_exec`)", "rule_exec"),
+            ("Rule parser + OOD synonyms & group rule (`rule_exec+syn`)", "rule_exec+syn"),
             ("Option A continuous (`optA_cont`)", "optA_cont"),
             ("Option B/C-lite continuous (`optBC_cont`)", "optBC_cont"),
             ("Neuro-symbolic + O(3) executor (`GroupProgModel`)", "group_prog"),
         ]
-        for title, key in labels_ig:
-            d = ig["interfaces"][key]
-            pr = (
-                f"{d['rigid_single']['parse_rate']:.3f} / {d['ood_synonym_single']['parse_rate']:.3f}"
-                if "parse_rate" in d["rigid_single"]
-                else "learned"
-            )
-            out.append(
-                f"| {title} | {d['rigid_single']['cosine_mean']:.4f} ± {d['rigid_single']['cosine_std']:.4f} | "
-                f"{d['ood_synonym_single']['cosine_mean']:.4f} ± {d['ood_synonym_single']['cosine_std']:.4f} | "
-                f"{d['ood_synonym_comp']['cosine_mean']:.4f} ± {d['ood_synonym_comp']['cosine_std']:.4f} | "
-                f"{d['group_ood']['cosine_mean']:.4f} ± {d['group_ood']['cosine_std']:.4f} | {pr} |"
-            )
+        mode_titles = [
+            ("matched", "### Matched supervision (`--supervision matched`: pointer CE + per-atom force MSE across all learned arms)"),
+            ("output_only", "### Output-only supervision (`--supervision output_only`: final 3D vector MSE only)"),
+            ("native", "### Historical native supervision (`--supervision native`: auxiliary losses on `group_prog` only)"),
+        ]
+        rendered_any_mode = False
+        for mode_key, heading in mode_titles:
+            if mode_key not in ig:
+                continue
+            rendered_any_mode = True
+            block = ig[mode_key]["interfaces"]
+            out += [
+                "",
+                heading,
+                "",
+                "| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos | Rule parse rate (ID / OOD single / group) |",
+                "|---|---|---|---|---|---|",
+            ]
+            for title, key in labels_ig:
+                if key not in block:
+                    continue
+                d = block[key]
+                pr = (
+                    f"{d['rigid_single']['parse_rate']:.3f} / {d['ood_synonym_single']['parse_rate']:.3f} / {d['group_ood']['parse_rate']:.3f}"
+                    if "parse_rate" in d["rigid_single"]
+                    else "learned"
+                )
+                out.append(
+                    f"| {title} | {fmt_ig_cell(d['rigid_single'])} | "
+                    f"{fmt_ig_cell(d['ood_synonym_single'])} | "
+                    f"{fmt_ig_cell(d['ood_synonym_comp'])} | "
+                    f"{fmt_ig_cell(d['group_ood'])} | {pr} |"
+                )
+        if not rendered_any_mode:
+            out += [
+                "",
+                "| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos | Rule parse rate (ID / OOD) |",
+                "|---|---|---|---|---|---|",
+            ]
+            for title, key in labels_ig:
+                if key not in ig["interfaces"]:
+                    continue
+                d = ig["interfaces"][key]
+                pr = (
+                    f"{d['rigid_single']['parse_rate']:.3f} / {d['ood_synonym_single']['parse_rate']:.3f}"
+                    if "parse_rate" in d["rigid_single"]
+                    else "learned"
+                )
+                out.append(
+                    f"| {title} | {fmt_ig_cell(d['rigid_single'])} | "
+                    f"{fmt_ig_cell(d['ood_synonym_single'])} | "
+                    f"{fmt_ig_cell(d['ood_synonym_comp'])} | "
+                    f"{fmt_ig_cell(d['group_ood'])} | {pr} |"
+                )
 
     sc_path = "results/scaling/results.json"
     if os.path.exists(sc_path):

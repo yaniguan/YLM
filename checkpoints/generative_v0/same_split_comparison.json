@@ -1,0 +1,275 @@
+{
+  "status": "MEASURED",
+  "description": "Same-item-ID comparison on the exact 200 test and 200 test_heldout TensorQA-v0 items evaluated by scripts/65_train_generative_ylm.py.",
+  "eval_ids_file": "checkpoints/generative_v0/eval_ids.json",
+  "eval_ids_sha256": "67da6d2ba8c37677ed370b85289abf7d05288e0178b2cfe918614215e731ca76",
+  "questions_sha256": "76cf64ea621b5c5e521caeb1bbc6511bfb4b0fac7a521e79d67f5249a73630d3",
+  "reproduce_commands": [
+    "python scripts/09_eval_checkpoint.py --ckpt checkpoints/v0/ylm_matscibert_s0.pt --eval-ids checkpoints/generative_v0/eval_ids.json --eval_rotations 1",
+    "python scripts/09_eval_checkpoint.py --ckpt checkpoints/v0/ylm_matscibert_s0.pt --eval-ids checkpoints/generative_v0/eval_ids.json --eval_rotations 32",
+    "python scripts/09_eval_checkpoint.py --ckpt checkpoints/v0/ylm_minilm_s0.pt --eval-ids checkpoints/generative_v0/eval_ids.json --eval_rotations 1",
+    "python scripts/09_eval_checkpoint.py --ckpt checkpoints/v0/ylm_minilm_s0.pt --eval-ids checkpoints/generative_v0/eval_ids.json --eval_rotations 32"
+  ],
+  "training_budget_note": {
+    "generative_v0": {
+      "train_questions": 4800,
+      "epochs": 16,
+      "text_pathway": "2.47M CharTokenizer GPT-2 trained from scratch"
+    },
+    "ylm_matscibert_s0": {
+      "train_questions": 61619,
+      "epochs": 60,
+      "text_pathway": "frozen pretrained m3rg-iitd/matscibert"
+    },
+    "ylm_minilm_s0": {
+      "train_questions": 61619,
+      "epochs": 60,
+      "text_pathway": "frozen pretrained sentence-transformers/all-MiniLM-L6-v2"
+    }
+  },
+  "models": {
+    "generative_v0": {
+      "checkpoint": "checkpoints/generative_v0",
+      "test": {
+        "n_eval": 200,
+        "vec_emission_rate": 0.995,
+        "dipole": {
+          "cosine": 0.983,
+          "mae_debye": 0.2691,
+          "n": 100
+        },
+        "force": {
+          "cosine": 0.2468,
+          "mae_ev_ang": 2.0097,
+          "n": 100
+        },
+        "o3_equivariance": {
+          "mean_rotation_rel_err": 2.6434372670630952e-06,
+          "mean_reflection_rel_err": 2.6434372670630952e-06
+        },
+        "sample_generations": [
+          {
+            "question": "Which way does the dipole point, and how strong is it?",
+            "generated": " -> dipole <vec> Debye"
+          },
+          {
+            "question": "Predict the electric dipole moment.",
+            "generated": " -> dipole <vec> Debye"
+          },
+          {
+            "question": "What is the force on the oxygen atom bonded to one carbon?",
+            "generated": " -> force (O) <vec> eV/A"
+          },
+          {
+            "question": "Predict the electric dipole moment.",
+            "generated": " -> dipole <vec> Debye"
+          }
+        ]
+      },
+      "test_heldout": {
+        "n_eval": 200,
+        "vec_emission_rate": 0.95,
+        "dipole": {
+          "cosine": 0.9161,
+          "mae_debye": 0.4847,
+          "n": 100
+        },
+        "force": {
+          "cosine": 0.1096,
+          "mae_ev_ang": 2.2552,
+          "n": 100
+        },
+        "o3_equivariance": {
+          "mean_rotation_rel_err": 2.5018092633681817e-06,
+          "mean_reflection_rel_err": 2.5018092633681817e-06
+        },
+        "sample_generations": [
+          {
+            "question": "Report the total dipole of the structure.",
+            "generated": " -> <vec> DeV DeV/A"
+          },
+          {
+            "question": "Report the net force on the carbon atom bonded to one hydrogen and three carbons.",
+            "generated": " -> force force force force (C"
+          },
+          {
+            "question": "Report the net force on the oxygen atom bonded to one hydrogen and one carbon.",
+            "generated": " -> force (N) <vec> eV/A"
+          },
+          {
+            "question": "Report the total dipole of the structure.",
+            "generated": " -> <vec> DeV DeV/A"
+          }
+        ]
+      }
+    },
+    "ylm_matscibert_s0": {
+      "checkpoint": "checkpoints/v0/ylm_matscibert_s0.pt",
+      "checkpoint_sha256": "e4d8769fd05fb1fdb44d28efc02392ce5f1cc8660470871265b6355015da6956",
+      "eval_rotations_1": {
+        "test": {
+          "dipole": {
+            "mae": 0.09134637286420912,
+            "cosine": 0.9839875799417496,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "n": 100,
+            "mae_debye": 0.23217932104894642
+          },
+          "force": {
+            "mae": 0.006348808897892013,
+            "cosine": 0.9707637292146682,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "atom_acc": 0.94,
+            "n": 100,
+            "mae_ev_ang": 0.32646887954153697
+          }
+        },
+        "test_heldout": {
+          "dipole": {
+            "mae": 0.23705231465399265,
+            "cosine": 0.8677732655405999,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "n": 100,
+            "mae_debye": 0.602526884688272
+          },
+          "force": {
+            "mae": 0.010435906165294,
+            "cosine": 0.9084914562106132,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "atom_acc": 0.92,
+            "n": 100,
+            "mae_ev_ang": 0.5366358710080833
+          }
+        }
+      },
+      "eval_rotations_32": {
+        "test": {
+          "dipole": {
+            "mae": 0.09075087254517712,
+            "cosine": 0.9839876136742532,
+            "eq_err_mean": 2.0377881040212925e-06,
+            "eq_err_max": 1.9476954548736103e-05,
+            "n": 100,
+            "mae_debye": 0.23066571021337648
+          },
+          "force": {
+            "mae": 0.006340760944585782,
+            "cosine": 0.9707636533677578,
+            "eq_err_mean": 2.717476956016368e-06,
+            "eq_err_max": 5.454730489873327e-05,
+            "atom_acc": 0.94,
+            "n": 100,
+            "mae_ev_ang": 0.3260550371435778
+          }
+        },
+        "test_heldout": {
+          "dipole": {
+            "mae": 0.2471909119276097,
+            "cosine": 0.8677733372151851,
+            "eq_err_mean": 2.5149177616569776e-06,
+            "eq_err_max": 3.391012069187127e-05,
+            "n": 100,
+            "mae_debye": 0.6282966285496555
+          },
+          "force": {
+            "mae": 0.011141827387170906,
+            "cosine": 0.9084914404898882,
+            "eq_err_mean": 2.8518486764645035e-06,
+            "eq_err_max": 8.576577965868637e-05,
+            "atom_acc": 0.92,
+            "n": 100,
+            "mae_ev_ang": 0.5729357997123897
+          }
+        }
+      }
+    },
+    "ylm_minilm_s0": {
+      "checkpoint": "checkpoints/v0/ylm_minilm_s0.pt",
+      "checkpoint_sha256": "ee67fb662ad0da39b41aeb9373c0deb5b7257317a4b9c1639641938da8dc051b",
+      "eval_rotations_1": {
+        "test": {
+          "dipole": {
+            "mae": 0.0863393309758976,
+            "cosine": 0.9828410023450851,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "n": 100,
+            "mae_debye": 0.21945268998916737
+          },
+          "force": {
+            "mae": 0.007466334674973041,
+            "cosine": 0.9447251436114311,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "atom_acc": 0.71,
+            "n": 100,
+            "mae_ev_ang": 0.38393436545710213
+          }
+        },
+        "test_heldout": {
+          "dipole": {
+            "mae": 0.25495759123936296,
+            "cosine": 0.8337652446329593,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "n": 100,
+            "mae_debye": 0.6480375582972264
+          },
+          "force": {
+            "mae": 0.011464065404143185,
+            "cosine": 0.891766629293561,
+            "eq_err_mean": null,
+            "eq_err_max": null,
+            "atom_acc": 0.75,
+            "n": 100,
+            "mae_ev_ang": 0.5895059447645673
+          }
+        }
+      },
+      "eval_rotations_32": {
+        "test": {
+          "dipole": {
+            "mae": 0.08685960672810325,
+            "cosine": 0.9828410406410694,
+            "eq_err_mean": 1.7761233222794848e-06,
+            "eq_err_max": 2.2435509890783578e-05,
+            "n": 100,
+            "mae_debye": 0.2207750990473235
+          },
+          "force": {
+            "mae": 0.00725973814696772,
+            "cosine": 0.9447250690916553,
+            "eq_err_mean": 2.9832007467334166e-06,
+            "eq_err_max": 7.678379188291728e-05,
+            "atom_acc": 0.71,
+            "n": 100,
+            "mae_ev_ang": 0.37331074485364324
+          }
+        },
+        "test_heldout": {
+          "dipole": {
+            "mae": 0.2617107313720044,
+            "cosine": 0.8337653114562272,
+            "eq_err_mean": 3.24668559319581e-06,
+            "eq_err_max": 5.7330267736688256e-05,
+            "n": 100,
+            "mae_debye": 0.6652023284110427
+          },
+          "force": {
+            "mae": 0.01209844418839566,
+            "cosine": 0.8917667443829123,
+            "eq_err_mean": 2.289071117428054e-06,
+            "eq_err_max": 4.611876647686586e-05,
+            "atom_acc": 0.75,
+            "n": 100,
+            "mae_ev_ang": 0.6221270134139312
+          }
+        }
+      }
+    }
+  }
+}
