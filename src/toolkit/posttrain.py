@@ -318,11 +318,13 @@ def run_posttrain(
 
     out_p = Path(out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
+    trained_elements = sorted({int(z) for f in frames for z in f.Z.tolist() if int(z) > 0})
     config_payload = {
         "stage": "directional_posttrain",
         "backend": backend,
         "model_cfg": cfg.to_dict(),
         "args": {"arm": mode, "freeze_lm": freeze_lm, "steps": steps, "dpo_steps": dpo_steps},
+        "trained_elements": trained_elements,
     }
     save_run_model(str(out_p), model, config_payload)
     summary = {

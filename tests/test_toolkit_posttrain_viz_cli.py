@@ -66,7 +66,7 @@ def test_analytical_labeler_o3_equivariance_and_posttrain_roundtrip(tmp_path: Pa
 
 
 def test_html_reports_and_studio_http_server(tmp_path: Path):
-    probe = YLMProbe.default()
+    probe = YLMProbe.default(allow_text_fallback=True)
     res = probe.ask(REPO_ROOT / "examples" / "water.xyz", "What is the dipole moment?", verify_o3=True)
     html_file = tmp_path / "water_report.html"
     html_text = res.to_html(html_file, title="Water Probe Test")
@@ -74,6 +74,7 @@ def test_html_reports_and_studio_http_server(tmp_path: Path):
     assert "Water Probe Test" in html_text
     assert "fallbackCanvas" in html_text
     assert "O(3) Equivariant PASS" in html_text
+    assert "symmetry check only" in html_text
 
     scan = scan_md_trajectory(REPO_ROOT / "examples" / "proton_transfer_traj.extxyz", probe=probe)
     traj_html = scan.to_html(tmp_path / "traj_report.html")
@@ -120,6 +121,7 @@ def test_cli_subcommands_and_hf_tensorqa_exporter(tmp_path: Path):
         "ask",
         str(REPO_ROOT / "examples" / "water.xyz"),
         "What is the force on the oxygen atom?",
+        "--allow-text-fallback",
         "--verify-o3",
         "--json", str(out_json),
         "--html", str(out_html),
@@ -127,7 +129,7 @@ def test_cli_subcommands_and_hf_tensorqa_exporter(tmp_path: Path):
     assert rc == 0
     assert out_json.exists() and out_html.exists()
 
-    rc_ver = cli_main(["verify-o3", str(REPO_ROOT / "examples" / "water.xyz")])
+    rc_ver = cli_main(["verify-o3", str(REPO_ROOT / "examples" / "water.xyz"), "--allow-text-fallback"])
     assert rc_ver == 0
 
     # Create synthetic mini TensorQA artifacts and test `ylm export-hf --anonymized`

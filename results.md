@@ -2,6 +2,7 @@
 
 Mean ± std over seeds. 32 random rotations per test question (8 for the LLM baseline).
 MAE units: dipole e·bohr, force hartree/bohr. eq_err = max over test questions of ||f(Rx) - R f(x)|| / ||f(x)||.
+Zero-vector row reports exact unrotated target MAE (`mean(|target|)`, cosine `undefined`); averaged over the 32 random rotations (`seed=0`), `mean_R(|R target|)` is `0.612` (`dipole`) and `0.0425` (`force`).
 
 ## Test (wordings seen in training)
 
@@ -19,6 +20,7 @@ MAE units: dipole e·bohr, force hartree/bohr. eq_err = max over test questions 
 | Baseline v: task ID instead of text | 30% | 1 | 0.097 | 0.972 | 0.0426 | 0.092 | 0.129 | - | 6e-05 |
 | Baseline v: task ID instead of text | 10% | 1 | 0.132 | 0.953 | 0.0431 | 0.062 | 0.109 | - | 2e-04 |
 | Baseline v: task ID instead of text | 3% | 1 | 0.187 | 0.913 | 0.0438 | 0.039 | 0.042 | - | 3e-04 |
+| Zero vector (always 0) | - | - | 0.603 | undefined | 0.04175 | undefined | - | 0.603 | 0e+00 |
 
 ## Test, held-out wordings
 
@@ -36,4 +38,5 @@ MAE units: dipole e·bohr, force hartree/bohr. eq_err = max over test questions 
 | Baseline v: task ID instead of text | 30% | 1 | 0.097 | 0.972 | 0.0426 | 0.092 | 0.129 | - | 5e-05 |
 | Baseline v: task ID instead of text | 10% | 1 | 0.132 | 0.953 | 0.0431 | 0.062 | 0.109 | - | 2e-04 |
 | Baseline v: task ID instead of text | 3% | 1 | 0.187 | 0.913 | 0.0438 | 0.039 | 0.042 | - | 3e-04 |
+| Zero vector (always 0) | - | - | 0.603 | undefined | 0.04175 | undefined | - | 0.603 | 0e+00 |
 

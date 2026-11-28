@@ -78,7 +78,9 @@ def _serialize_probe_payload(res: ProbeResult) -> dict:
             "reflection_tested": res.o3_check.reflection_tested,
             "vector_equivariance_error": res.o3_check.vector_equivariance_error,
             "invariance_error": res.o3_check.invariance_error,
+            "note": getattr(res.o3_check, "note", "symmetry check only"),
         },
+        "degraded": bool(getattr(res, "degraded", False) or res.warnings),
         "warnings": res.warnings,
     }
 
@@ -138,6 +140,14 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
   }
   .badge-pass { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-bd); }
+  .badge-warn { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  .warn-box {
+    margin: 0 0 12px; padding: 10px 12px; border-radius: 10px;
+    background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+    font-size: 12.5px; line-height: 1.5;
+  }
+  [data-theme="dark"] .badge-warn { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.35); }
+  [data-theme="dark"] .warn-box { background: rgba(245,158,11,0.12); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
   .grid {
     display: grid; grid-template-columns: minmax(340px, 1.25fr) minmax(300px, 1fr);
     gap: 20px; align-items: start;
@@ -212,6 +222,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
           <span class="section-label" style="margin:0;">Response</span>
           <div id="badgesInline" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
         </div>
+        <div id="warnBox" class="warn-box" style="display:none;"></div>
         <div id="qText" style="font-size:14.5px;font-weight:500;line-height:1.45;"></div>
         <div id="aText" style="margin-top:8px;font-size:13.5px;color:var(--ink-2);line-height:1.6;"></div>
         <div id="vecWrap" style="margin-top:16px;">
@@ -372,13 +383,32 @@ function renderPanel() {
   document.getElementById("aText").textContent = F.answer;
 
   let badgeHtml = "";
+  if (F.degraded || (F.warnings && F.warnings.length > 0)) {
+    badgeHtml += `<span class="badge badge-warn">DEGRADED</span>`;
+  }
   if (F.o3_check) {
     const cls = F.o3_check.passed ? "badge badge-pass" : "badge";
     const status = F.o3_check.passed ? "O(3) Equivariant PASS" : "O(3) Drift";
-    badgeHtml = `<span class="${cls}">${status} · ${F.o3_check.vector_equivariance_error.toExponential(1)}</span>`;
+    const note = F.o3_check.note || "symmetry check only";
+    badgeHtml += `<span class="${cls}">${status} (${note}) · ${F.o3_check.vector_equivariance_error.toExponential(1)}</span>`;
   }
   document.getElementById("badgesTop").innerHTML = badgeHtml;
   document.getElementById("badgesInline").innerHTML = badgeHtml;
+
+  const warnBox = document.getElementById("warnBox");
+  if (F.warnings && F.warnings.length > 0) {
+    warnBox.style.display = "block";
+    warnBox.innerHTML = "";
+    F.warnings.forEach((w, idx) => {
+      const p = document.createElement("div");
+      if (idx > 0) p.style.marginTop = "6px";
+      p.textContent = "Warning: " + w;
+      warnBox.appendChild(p);
+    });
+  } else {
+    warnBox.style.display = "none";
+    warnBox.textContent = "";
+  }
 
   const vecList = document.getElementById("vecList");
   vecList.innerHTML = "";

@@ -912,6 +912,7 @@ def run_physics_compliance_audit(
             "passed": probe_chk.passed,
             "vector_equivariance_error": probe_chk.vector_equivariance_error,
             "invariance_error": probe_chk.invariance_error,
+            "note": getattr(probe_chk, "note", "symmetry check only"),
         },
         "laws": laws,
     }

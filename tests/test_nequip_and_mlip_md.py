@@ -236,7 +236,7 @@ def test_torchscript_deployed_nequip_file_and_ylm_integrations(tmp_path: Path):
     assert out_lm["vec"].shape == (1, 3)
 
     # YLMProbe + heavy-element valence fallback check (Z=55 Cs -> H)
-    probe = YLMProbe.from_nequip(backbone=f"nequip:{ckpt_path}")
+    probe = YLMProbe.from_nequip(backbone=f"nequip:{ckpt_path}", allow_text_fallback=True)
     chk = probe.verify_equivariance("O", "What is the force vector on the oxygen atom?", tol=1e-4)
     assert chk.passed
 
@@ -270,7 +270,13 @@ def test_analytical_and_nequip_force_providers_and_mlip_md_runner(tmp_path: Path
     # 2) Drive reactive proton-transfer MD with MLIPTrajectoryRunner (high initial H velocity toward acceptor O#2)
     frame_pt = StructureFrame(Z=z, pos_bohr=pos * ANGSTROM_TO_BOHR, label="proton_hop")
     v_init = np.array([[0.0, 0.0, 0.0], [0.16, 0.0, 0.0], [0.0, 0.0, 0.0]], dtype=np.float64)
-    runner = MLIPTrajectoryRunner(ana, dt_fs=0.5, temperature_k=0.0, friction_per_fs=0.0)
+    runner = MLIPTrajectoryRunner(
+        ana,
+        probe=YLMProbe.default(allow_text_fallback=True),
+        dt_fs=0.5,
+        temperature_k=0.0,
+        friction_per_fs=0.0,
+    )
 
     traj_p = tmp_path / "md.extxyz"
     json_p = tmp_path / "events.json"
@@ -304,6 +310,7 @@ def test_analytical_and_nequip_force_providers_and_mlip_md_runner(tmp_path: Path
         "run-md",
         "O",
         "--steps", "4",
+        "--allow-text-fallback",
         "--out-traj", str(cli_traj),
         "--json", str(cli_json),
     ])

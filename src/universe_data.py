@@ -897,10 +897,10 @@ class QuestionFeaturizer:
         self.mode = mode.lower()
         if self.mode == "matscibert":
             self.dim = 768
-            self._hf = _TextStateEncoder("matscibert", 768, allow_download=allow_download)
+            self._hf = _TextStateEncoder("matscibert", 768, allow_download=allow_download, allow_text_fallback=True)
         elif self.mode == "minilm":
             self.dim = 384
-            self._hf = _TextStateEncoder("minilm", 384, allow_download=allow_download)
+            self._hf = _TextStateEncoder("minilm", 384, allow_download=allow_download, allow_text_fallback=True)
         elif self.mode == "fast":
             self.dim = int(dim)
             self._hf = None

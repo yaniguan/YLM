@@ -8,6 +8,7 @@ import urllib.request
 import pytest
 
 from src.toolkit import (
+    YLMProbe,
     evaluate_pose_sandbox,
     get_builtin_presets,
     run_physics_compliance_audit,
@@ -31,6 +32,7 @@ def test_eight_law_physics_compliance_audit_passes_in_float64(preset_id: str) ->
         question="What is the 3D molecular dipole moment vector?",
         precision="float64",
         n_rotations=4,
+        probe=YLMProbe.default(allow_text_fallback=True),
     )
     assert report["total_laws"] == 8
     assert report["passed_count"] == 8, f"Failed laws: {[l for l in report['laws'] if not l['passed']]}"
@@ -99,6 +101,7 @@ def test_studio_five_tab_http_endpoints_and_audit_cli(tmp_path) -> None:
         "water_c2v",
         "--rotations",
         "3",
+        "--allow-text-fallback",
         "--json",
         str(out_json),
     ])
@@ -106,7 +109,7 @@ def test_studio_five_tab_http_endpoints_and_audit_cli(tmp_path) -> None:
     saved = json.loads(out_json.read_text(encoding="utf-8"))
     assert saved["passed_all"] is True
 
-    srv = create_studio_server(host="127.0.0.1", port=0)
+    srv = create_studio_server(probe=YLMProbe.default(allow_text_fallback=True), host="127.0.0.1", port=0)
     port = srv.server_address[1]
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()

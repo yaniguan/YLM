@@ -42,6 +42,19 @@ The packaged v0 benchmark on the [`v0.1.0` release](https://github.com/yaniguan/
 Check a local copy with `python -m src.provenance --check-v0 data/tensorqa_v0.json` (or pass `tensorqa_v0.tar.gz`).
 To unpack the official v0 training files without running `tblite`, run `python scripts/06b_unpack_release.py --download`.
 
+### Field coverage in the unpacked `v0.1.0` release (`data/qm9_xtb.pkl`)
+
+Because `tensorqa_v0.tar.gz` ships question-level JSONL records (`dipole` and single-atom `force` answers) rather than full per-molecule xTB outputs, `scripts/06b_unpack_release.py` populates only the labels present in the release archive and marks all unasked fields as `NaN`:
+
+| Field | Coverage across `19,843` molecules (`356,749` atoms) | Missing / `NaN` entries |
+|---|---|---|
+| `numbers` (`Z`), `pos` (bohr) | `19,843 / 19,843` molecules (`356,749 / 356,749` atoms, `100%`; elements `H, C, N, O, F` only) | `0` |
+| `dipole` (`e*bohr`) | `19,843 / 19,843` molecules (`100%`) | `0` |
+| `forces` (`hartree/bohr`) | **`57,211 / 356,749` atoms (`16.0%`)** — finite **only** on atoms asked about in `force` questions | `299,538 / 356,749` atoms (`84.0%`) are `[NaN, NaN, NaN]` |
+| `energy` (`hartree`) | **`0 / 19,843` molecules (`0%`)** — not included in `v0.1.0` | All `19,843` molecules are `NaN` |
+
+Downstream scripts that construct multi-atom force sums from the unpacked `v0.1.0` archive (such as `scripts/64_interface_generalization_study.py`, which retains an element-class group only when every atom in that class has a finite force) therefore sample almost exclusively `2`–`3` atom `N/O/F` groups (`group_ood`: `147` size-2 and `9` size-3 masks; e.g., `1,318` of `1,330` chosen molecules with `>= 2` carbons in `data_seed=0` have at least one unasked carbon with `NaN` force and are skipped).
+
 **Important:** Rebuilding from scratch with `scripts/01_make_labels.py` and `scripts/02_make_questions.py` produces a **different** question file across `tblite` / `RDKit` builds (for example, the rebuild in [`docs/WORKLOG_oct29b.md`](docs/WORKLOG_oct29b.md) gave `84,787` questions and `571` unique strings). Runs trained or evaluated on a fresh rebuild must **not** be compared directly to the official v0 results table.
 
 ## Where the numbers come from

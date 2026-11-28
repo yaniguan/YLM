@@ -1,0 +1,52 @@
+{
+  "baseline": "zero_vector",
+  "generator": "scripts/07_make_table.py:compute_or_load_zero_vector_baseline",
+  "units": {
+    "dipole": "e*bohr",
+    "force": "hartree/bohr"
+  },
+  "eval_rotations": 32,
+  "eval_seed": 0,
+  "splits": {
+    "test": {
+      "dipole": {
+        "n": 1986,
+        "mae": 0.6123956483595469,
+        "mae_orig_frame": 0.6033081883048003,
+        "cosine": null,
+        "cosine_status": "undefined",
+        "eq_err_mean": 0.0,
+        "eq_err_max": 0.0
+      },
+      "force": {
+        "n": 5717,
+        "mae": 0.04253910957564306,
+        "mae_orig_frame": 0.04175003278584339,
+        "cosine": null,
+        "cosine_status": "undefined",
+        "eq_err_mean": 0.0,
+        "eq_err_max": 0.0
+      }
+    },
+    "test_heldout": {
+      "dipole": {
+        "n": 1986,
+        "mae": 0.6123956483595469,
+        "mae_orig_frame": 0.6033081883048003,
+        "cosine": null,
+        "cosine_status": "undefined",
+        "eq_err_mean": 0.0,
+        "eq_err_max": 0.0
+      },
+      "force": {
+        "n": 5717,
+        "mae": 0.04253910957564306,
+        "mae_orig_frame": 0.04175003278584339,
+        "cosine": null,
+        "cosine_status": "undefined",
+        "eq_err_mean": 0.0,
+        "eq_err_max": 0.0
+      }
+    }
+  }
+}

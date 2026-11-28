@@ -240,3 +240,58 @@ def execute(ops, v, pos, ptask, atoms):
     needs_b = torch.tensor([o != "force" for o in ops], device=v.device)[ptask.clamp(min=0)]
     ok = (ptask >= 0) & (atoms[:, 0] >= 0) & ((atoms[:, 1] >= 0) | ~needs_b)
     return y * ok[:, None]
+
+
+def zero_vector_metrics(
+    targets,
+    *,
+    scale: float = 1.0,
+    n_rot: int = 1,
+    seed: int = 0,
+) -> dict:
+    """Exact metrics for the trivial always-zero 3D vector baseline (`pred = [0, 0, 0]`).
+
+    For any 3D target collection `targets` of shape `(N, 3)`:
+      - `mae`: mean component absolute error `mean(|0 - target| * scale)` (evaluated across `n_rot`
+        random rotations when `n_rot > 1`, matching `scripts/04_train.py:evaluate`).
+      - `mae_orig_frame`: unrotated component MAE `mean(|target| * scale)`.
+      - `cosine`: `None` (`cosine_status="undefined"`, because `||[0, 0, 0]||_2 == 0`).
+      - `eq_err_mean`, `eq_err_max`: `0.0` (`R @ 0 == 0` identically).
+    """
+    t = torch.as_tensor(targets, dtype=torch.float64)
+    if t.numel() == 0:
+        return {
+            "n": 0,
+            "mae": 0.0,
+            "mae_orig_frame": 0.0,
+            "cosine": None,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+        }
+    if t.ndim == 1:
+        if t.shape[0] != 3:
+            raise ValueError(f"Expected 3D vectors with trailing dim 3, got shape {tuple(t.shape)}")
+        t = t.unsqueeze(0)
+    elif t.shape[-1] != 3:
+        raise ValueError(f"Expected 3D vectors with trailing dim 3, got shape {tuple(t.shape)}")
+    t = t.reshape(-1, 3) * float(scale)
+    mae_orig = float(t.abs().mean().item())
+    if int(n_rot) <= 1:
+        mae_rot = mae_orig
+    else:
+        rots = [torch.eye(3, dtype=torch.float64)]
+        with torch.random.fork_rng():
+            torch.manual_seed(int(seed))
+            rots += [r.to(torch.float64) for r in o3.rand_matrix(int(n_rot) - 1)]
+        errs = [(t @ r.T).abs().mean(dim=-1) for r in rots]
+        mae_rot = float(torch.cat(errs, dim=0).mean().item())
+    return {
+        "n": int(t.shape[0]),
+        "mae": mae_rot,
+        "mae_orig_frame": mae_orig,
+        "cosine": None,
+        "cosine_status": "undefined",
+        "eq_err_mean": 0.0,
+        "eq_err_max": 0.0,
+    }

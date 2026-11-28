@@ -75,9 +75,9 @@ rotation error: 1.2e-06
 
 `task=0` asks for the molecular dipole instead. To evaluate on the full benchmark, build the data (QM9 + GFN2-xTB, steps 1–3 in [docs below](#reproduce)) and run `python scripts/09_eval_checkpoint.py --ckpt checkpoints/v0/ylm_matscibert_s0.pt --demo`.
 
-### Autoregressive `<vec>` Causal LM quickstart (no extra downloads)
+### Autoregressive `<vec>` Causal LM quickstart (molecular dipole, no extra downloads)
 
-`checkpoints/generative_v0/` ships a self-contained `YLMCausalLM` (`mode="xattnA"`, `vec_readout=True`, `CharTokenizer`) that generates text answers containing `<vec>` alongside exact O(3)-equivariant 3D dipole (`Debye`) and atom-force (`eV/A`) vectors:
+`checkpoints/generative_v0/` ships a self-contained `YLMCausalLM` (`mode="xattnA"`, `vec_readout=True`, `CharTokenizer`, `trained_elements=[1, 6, 7, 8, 9]`) that emits `<vec>` tokens alongside O(3)-equivariant 3D molecular dipole vectors (`Debye`, `0.2691` vs `1.4428` zero-vector MAE on `test`). Note that `generative_v0`'s character-level force head sits at the trivial zero-vector level (`2.0097` vs `2.0500` eV/A on `test`, `2.2552` vs `2.1998` eV/A on `test_heldout`) and has not learned a measurable force signal — use `checkpoints/v0/ylm_matscibert_s0.pt` or `ylm_minilm_s0.pt` for per-atom force queries:
 
 ```python
 from src.toolkit.ingest import StructureFrame
@@ -88,7 +88,7 @@ water = StructureFrame(Z=[8, 1, 1], pos_bohr=[[0.0, 0.0, 0.0], [1.81, 0.0, 0.0],
 res = probe.ask(water, "What is the dipole moment of the molecule?", verify_o3=True)
 print(res.answer)                          # -> dipole <vec> Debye
 print(res.vectors[0].vector_physical)      # 3D vector in Debye
-print("O(3) passed:", res.o3_check.passed) # True (rotations + reflections)
+print("O(3) symmetry check:", res.o3_check.passed)  # symmetry check only (not answer quality)
 ```
 
 ## Key features
@@ -109,11 +109,12 @@ Force questions (hartree/bohr), evaluated on the packaged v0 question file (`84,
 |---|---|---|
 | Force cosine, YLM + MatSciBERT (5 seeds) | **0.960 ± 0.004** | [`results.md`](results.md) (made by `scripts/07_make_table.py`) |
 | Force cosine, task ID instead of question text (4 seeds) | 0.113 ± 0.004 | [`results.md`](results.md) |
-| Force MAE, YLM + MatSciBERT vs task ID | 0.0064 vs 0.0424 (6.6× lower) | [`results.md`](results.md) |
+| Force MAE, YLM + MatSciBERT vs task ID (and zero vector) | 0.0064 vs 0.0424 (`0.04175` zero vector; 6.5× below zero) | [`results.md`](results.md) |
+| Zero-vector baseline (`pred = [0, 0, 0]`) force MAE | 0.04175 unrotated (`0.0425` over 32 rotations), cos `undefined` | [`results.md`](results.md) (`src.baselines.zero_vector_metrics`) |
 | Mean rotation (equivariance) error | **~2e-6** (float32 round-off) | [`checkpoints/v0/results.json`](checkpoints/v0/results.json) (`eq_err_mean`) |
 | Force cosine on held-out wordings, MatSciBERT | 0.917 ± 0.021 | [`results.md`](results.md) |
 
-Without the question text the model cannot tell which atom is asked about, so the force direction is near random. With the text it is right. The worst-case rotation error (`eq_err` in `results.md`) reaches ~1e-3 on near-zero predictions.
+Without the question text (`task ID` baseline) the model cannot tell which atom is asked about, so its force MAE (`0.0424` Ha/Bohr) sits right at the trivial always-zero baseline (`0.04175` unrotated, `0.0425` averaged over 32 random rotations) and its force direction is near random. With the text it drops `6.5×` below the zero-vector level. The worst-case rotation error (`eq_err` in `results.md`) reaches ~1e-3 on near-zero predictions.
 
 ### Oct 30–31 Option runs (MiniLM, seed 0, 4 rotations + reflections)
 
@@ -129,10 +130,11 @@ These Colab runs rebuilt the dataset from `qm9.zip` via `scripts/01`–`03`, and
 
 ### Language-geometry interface generalization (`scripts/64_interface_generalization_study.py`, 3 data seeds × 3 model seeds)
 
-On rigid v0 templates, a hand-written regex (`src/parse_question.py`) + equivariant force head matches learned interfaces. To measure what actually drives generalization beyond fixed templates without confounding architecture with supervision, `scripts/64_interface_generalization_study.py` evaluates five interfaces mounted on the **same** frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` embeddings across `3 data seeds × 3 model seeds` (`9` runs per arm) on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits and `48` frozen held-out templates ([`data/ood_templates_v1.json`](data/ood_templates_v1.json), [`results/interface_generalization/results.json`](results/interface_generalization/results.json)). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items under `--supervision matched` (every learned arm receives the same auxiliary `pointer CE` + `per-atom force MSE` alongside final-vector MSE):
+On rigid v0 templates, a hand-written regex (`src/parse_question.py`) + equivariant force head matches learned interfaces. To measure what actually drives generalization beyond fixed templates without confounding architecture with supervision, `scripts/64_interface_generalization_study.py` evaluates five interfaces mounted on the **same** frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` embeddings across `3 data seeds × 3 model seeds` (`9` runs per arm) on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits and `48` frozen held-out templates ([`data/ood_templates_v1.json`](data/ood_templates_v1.json), [`results/interface_generalization/results.json`](results/interface_generalization/results.json)). Because unpacked `v0.1.0` stores forces only on asked target atoms (`57,211 / 356,749` atoms = `16.0%`; [`DATA_CARD.md`](DATA_CARD.md)), `group_ood` tests **net force on `2`–`3` `N/O/F` atoms of one element class** (`147` two-atom and `9` three-atom masks per seed; `heteroatom` `109`, `oxygen` `31`, `nitrogen` `14`, `carbon` `2` in `data_seed=0`, recorded in `group_stats`). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items under `--supervision matched` (every learned arm receives the same auxiliary `pointer CE` + `per-atom force MSE` alongside final-vector MSE; the trivial `zero_vector` baseline has `undefined` cosine and `0.03945` / `0.03945` / `0.04235` / `0.04760` Ha/Bohr MAE across the four splits):
 
-| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos ($\sum_{i \in G} \mathbf{F}_i$) | Rule parse rate (ID / OOD single / group) |
+| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos (2–3 N/O/F class sum) | Rule parse rate (ID / OOD single / group) |
 |---|---:|---:|---:|---:|---:|
+| Zero vector (`pred = [0, 0, 0]`) | `undefined` (MAE `0.0395`) | `undefined` (MAE `0.0395`) | `undefined` (MAE `0.0424`) | `undefined` (MAE `0.0476`) | n/a |
 | Rule parser + O(3) executor (`rule_exec`) | **0.8825** [0.8627, 0.9044] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | `0.989` / `0.000` / `0.000` |
 | Rule parser + OOD synonyms & group rule (`rule_exec+syn`) | **0.8825** [0.8627, 0.9044] | **0.8825** [0.8627, 0.9044] | **0.8522** [0.8314, 0.8715] | 0.8413 [0.8151, 0.8671] | `0.989` / `0.989` / `0.917` |
 | Option A continuous (`optA_cont`, matched) | 0.8156 [0.7926, 0.8371] | 0.6430 [0.6119, 0.6736] | 0.2081 [0.1793, 0.2358] | 0.8467 [0.8259, 0.8669] | learned |
@@ -171,8 +173,8 @@ The repository is organized into two explicit tiers so the core equivariant lang
 
 ### Tier 1 — Core Measured Equivariant Stack
 - `src/encoder.py`, `src/irreps_to_text.py`, `src/model.py`: SE(3)/O(3)-equivariant `e3nn` message passing and Options A / B / C cross-attention (`c_tp_mode="channelwise"` cuts Option C cross-attention parameters **18.8x**, from `12.88M` to `0.68M`).
-- `src/prog.py` (`ProgModel`, `GroupProgModel`): neuro-symbolic invariant semantic selector (`force`, `diff`, `proj`, multi-atom `group`) paired with an exact O(3) vector executor (`scripts/64_interface_generalization_study.py`).
-- `src/ylm_lm.py` (`YLMCausalLM` + `<vec>`): causal language model with `IrrepsAdapter` side streams that autoregressively generates text containing `<vec>` and emits O(3)-equivariant 3D vectors (`checkpoints/generative_v0/`, `scripts/65_train_generative_ylm.py`).
+- `src/prog.py` (`ProgModel`, `GroupProgModel`): neuro-symbolic invariant semantic selector (`force`, `diff`, `proj`, 2–3 atom element-class `group`) paired with an exact O(3) vector executor (`scripts/64_interface_generalization_study.py`).
+- `src/ylm_lm.py` (`YLMCausalLM` + `<vec>`): causal language model with `IrrepsAdapter` side streams that autoregressively generates text containing `<vec>` and emits O(3)-equivariant 3D vectors (`checkpoints/generative_v0/`, `scripts/65_train_generative_ylm.py`; dipole learned in `generative_v0`, force head still at zero-vector level).
 - `checkpoints/v0/` & `checkpoints/generative_v0/`: shipped 1–11 MB checkpoints + `src/api.py` sub-100ms CPU inference API + `ylm` CLI (`src/toolkit/`).
 - `results/` & `tests/`: measured JSON artifacts (`results/interface_generalization/`, `results/scaling/`), historical cluster logs (`results/cluster_logs/`), and float64 symmetry regression suites.
 
@@ -186,9 +188,9 @@ The repository is organized into two explicit tiers so the core equivariant lang
 
 ## Limitations / status
 
-- **v0 labels.** Labels in `TensorQA-v0` are GFN2-xTB (semi-empirical), not DFT.
-- **What drives language-geometry interface generalization.** On rigid v0 templates, a regex + equivariant force head matches or beats YLM (force MAE `0.0057` vs `0.0064`, [`results_baselines.md`](results_baselines.md)). On the `48` frozen held-out paraphrase, compositional, and multi-atom group templates in [`data/ood_templates_v1.json`](data/ood_templates_v1.json) (`scripts/64_interface_generalization_study.py`, `3 data seeds × 3 model seeds`), the unaugmented v0 regex (`rule_exec`) gets `0.0000` cosine simply because it lacks the held-out synonym words and has no `group` clause — adding those rules (`rule_exec+syn`) reaches `0.8825` / `0.8522` / `0.8413` cosine. Across learned interfaces, matching training losses shows that **auxiliary pointer CE + per-atom force MSE** drives generalization across both interfaces: under `--supervision matched`, continuous dual-pointer `optBC_cont` matches or slightly outperforms neuro-symbolic `GroupProgModel` on every split (`0.8494` / `0.7610` / `0.4178` / `0.8582` vs `0.8360` / `0.6942` / `0.3798` / `0.8569`), while under `--supervision output_only` (final-vector MSE alone) `GroupProgModel` drops to `0.3172` / `0.2805` / `0.0783` / `0.5884` vs `0.5141` / `0.4775` / `0.1817` / `0.7842` for `optBC_cont`.
-- **Generative `<vec>` Causal LM (`checkpoints/generative_v0/`).** Autoregressive `<vec>` decoding works out of the box (`99.5%` `<vec>` emission on `test`, `95.0%` on `test_heldout`, `0.9830` / `0.9161` dipole cosine, `~2.6e-6` O(3) error; [`checkpoints/generative_v0/README.md`](checkpoints/generative_v0/README.md)). Because the shipped offline decoder uses a `2.47M` character-level GPT-2 trained from scratch on `4,800` questions, per-atom force cosine on the 200-item `test` and `test_heldout` splits is `0.2468` and `0.1096`, versus `0.9708` and `0.9085` for `ylm_matscibert_s0.pt` (`0.9447` and `0.8918` for `ylm_minilm_s0.pt`) when scored on the **exact same 200-item question IDs** ([`checkpoints/generative_v0/same_split_comparison.json`](checkpoints/generative_v0/same_split_comparison.json), `scripts/09_eval_checkpoint.py --eval-ids`; those v0 checkpoints also trained on all `61,619` v0 train questions). Multi-GPU fine-tuning of a pretrained BPE causal LM (`Qwen2.5-0.5B`) is not scheduled.
+- **v0 labels and element coverage.** Labels in `TensorQA-v0` are GFN2-xTB (semi-empirical), not DFT, on `19,843` QM9 molecules containing `H, C, N, O, F` (`trained_elements = [1, 6, 7, 8, 9]`) only. The unpacked `v0.1.0` archive (`scripts/06b_unpack_release.py`) includes molecular `dipole` for all `19,843` molecules, per-atom `forces` **only** on asked target atoms (`57,211` of `356,749` atoms = `16.0%`; remaining forces are `NaN`), and `NaN` for `energy` across all `19,843` molecules ([`DATA_CARD.md`](DATA_CARD.md)). `YLMProbe` warns and sets `"degraded": true` on any element outside `[1, 6, 7, 8, 9]` (such as `Li`, `S`, `P`, `Cl`; pass `--strict-elements` to exit non-zero).
+- **What drives language-geometry interface generalization.** On rigid v0 templates, a regex + equivariant force head matches or beats YLM (force MAE `0.0057` vs `0.0064`, [`results_baselines.md`](results_baselines.md)). On the `48` frozen held-out paraphrase, compositional, and 2–3 atom `N/O/F` element-class net-force templates in [`data/ood_templates_v1.json`](data/ood_templates_v1.json) (`scripts/64_interface_generalization_study.py`, `3 data seeds × 3 model seeds`; `group_ood` has `147` two-atom and `9` three-atom sums per seed because unasked carbon forces are `NaN`, recorded in `group_stats`), the unaugmented v0 regex (`rule_exec`) gets `0.0000` cosine simply because it lacks the held-out synonym words and has no `group` clause — adding those rules (`rule_exec+syn`) reaches `0.8825` / `0.8522` / `0.8413` cosine. Across learned interfaces, matching training losses shows that **auxiliary pointer CE + per-atom force MSE** drives generalization across both interfaces: under `--supervision matched`, continuous dual-pointer `optBC_cont` matches or slightly outperforms neuro-symbolic `GroupProgModel` on every split (`0.8494` / `0.7610` / `0.4178` / `0.8582` vs `0.8360` / `0.6942` / `0.3798` / `0.8569`), while under `--supervision output_only` (final-vector MSE alone) `GroupProgModel` drops to `0.3172` / `0.2805` / `0.0783` / `0.5884` vs `0.5141` / `0.4775` / `0.1817` / `0.7842` for `optBC_cont`.
+- **Generative `<vec>` Causal LM (`checkpoints/generative_v0/`).** On the 200-item `test` and `test_heldout` subsets, `generative_v0` emits `<vec>` (`99.5%` / `95.0%`), preserves exact O(3) symmetry (`~2.6e-6` float32 round-off; symmetry check only), and learns molecular dipole vectors well below the zero-vector baseline (`0.2691` vs `1.4428` Debye MAE on `test`, `0.4847` vs `1.4817` Debye MAE on `test_heldout`; `0.9830` / `0.9161` cosine; [`checkpoints/generative_v0/README.md`](checkpoints/generative_v0/README.md)). However, **its force head has not learned a measurable force signal**: because the shipped offline decoder is a `2.47M` character-level GPT-2 trained from scratch on `4,800` questions, force MAE is `2.0097` eV/A on `test` (`0.2468` cosine) and `2.2552` eV/A on `test_heldout` (`0.1096` cosine), sitting right at the trivial always-zero baseline (`2.0500` eV/A on `test`, `2.1998` eV/A on `test_heldout`), whereas `ylm_matscibert_s0.pt` (`0.3265` / `0.5366` eV/A MAE, `0.9708` / `0.9085` cosine) and `ylm_minilm_s0.pt` (`0.3839` / `0.5895` eV/A MAE, `0.9447` / `0.8918` cosine) beat the zero-vector baseline by `4×`–`6×` on the **exact same 200-item question IDs** ([`checkpoints/generative_v0/same_split_comparison.json`](checkpoints/generative_v0/same_split_comparison.json), `scripts/09_eval_checkpoint.py --eval-ids`; those v0 checkpoints also trained on all `61,619` v0 train questions). Multi-GPU fine-tuning of a pretrained BPE causal LM (`Qwen2.5-0.5B`) is not scheduled.
 - **Unpaired coordinates-as-text baselines.** Early single-seed `Qwen2.5-0.5B` coordinates-as-text runs did not converge on forces (`results_baselines.md`), so they do not rule out larger fine-tuned text-only LLMs.
 
 ## Optional equivariant baselines
@@ -330,13 +332,13 @@ the `src.toolkit` Python helpers, 3D HTML reports, and the local browser Studio
 [`specs/001-ylm-probe-toolkit/`](specs/001-ylm-probe-toolkit/spec.md).
 
 ```bash
-# Ask a question on a molecule, check 3D rotation + mirror rules, and save a 3D HTML report
-ylm ask examples/water.xyz "What is the force vector on the oxygen atom?" --verify-o3 --html water_probe.html
+# Ask a question on a molecule (pass --allow-download on first run if MatSciBERT is not cached locally)
+ylm ask examples/water.xyz "What is the force vector on the oxygen atom?" --allow-download --verify-o3 --html water_probe.html
 
-# Topic tools: battery solvation shells, reactive MD trajectories, and drug pockets
-ylm solvation examples/li_ec_shell.xyz --verify-o3 --html solvation.html
-ylm scan-traj examples/proton_transfer_traj.extxyz --verify-o3 --html md_traj.html
-ylm drug examples/indole_pocket.xyz --verify-o3 --html drug_lead_opt.html
+# Topic tools: battery solvation shells (emits degraded=true warning for untrained Li on QM9 v0 unless --mace is used), reactive MD, and drug pockets
+ylm solvation examples/li_ec_shell.xyz --allow-download --verify-o3 --html solvation.html
+ylm scan-traj examples/proton_transfer_traj.extxyz --allow-download --verify-o3 --html md_traj.html
+ylm drug examples/indole_pocket.xyz --allow-download --verify-o3 --html drug_lead_opt.html
 
 # Fine-tune a small language model with <vec> 3D vector output
 ylm posttrain --input examples/proton_transfer_traj.extxyz --out runs/demo_lm --steps 20 --dpo-steps 4 --freeze-lm
