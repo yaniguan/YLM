@@ -11,4 +11,4 @@ Early design memos, literature checks, and GPU runbooks moved out of the reposit
 - [`06_plan_12_weeks.md`](06_plan_12_weeks.md) — Original 12-week milestone plan.
 - [`HIGHLIGHTS.md`](HIGHLIGHTS.md) — Summary of early benchmark findings.
 - [`progress.md`](progress.md) — Chronological engineering log.
-- [`waiting4gpu.md`](waiting4gpu.md) — Multi-GPU training commands for queued runs (`Issues #56, #58, #64-#70`).
+- [`waiting4gpu.md`](waiting4gpu.md) — GPU training guide for MACE / NequIP backbones, multi-task benchmarks, and reactive MD runs.

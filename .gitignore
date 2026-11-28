@@ -1,4 +1,5 @@
-data/
+data/*
+!/data/ood_templates_v1.json
 *.pt
 *.ckpt
 __pycache__/

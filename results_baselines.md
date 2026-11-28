@@ -13,8 +13,8 @@ Mean ± std over seeds (n = number of runs). MAE: force in hartree/bohr, dipole 
 | Qwen2.5-0.5B, no hint, lr 5e-5, 5 epochs (v2) | 1 | 0.0425 | 0.004 | 0.105 | 1.9e+00 |
 | Qwen2.5-0.5B, atom hint, no aug (v2) | 1 | 0.0425 | -0.000 | 0.015 | 1.4e+00 |
 | Qwen2.5-0.5B, atom hint, aug (v2) | 1 | 0.0425 | -0.003 | -0.019 | 1.4e+00 |
-| Qwen2.5-0.5B, atom hint, lr 2e-5 / head 1e-4 (v3) | 0 | not run (queued multi-GPU; see Issues #56, #58) | - | - | - |
-| Qwen2.5-0.5B, no hint, lr 2e-5 / head 1e-4 (v3) | 0 | not run (queued multi-GPU; see Issues #56, #58) | - | - | - |
+| Qwen2.5-0.5B, atom hint, lr 2e-5 / head 1e-4 (v3) | 0 | not run (not scheduled) | - | - | - |
+| Qwen2.5-0.5B, no hint, lr 2e-5 / head 1e-4 (v3) | 0 | not run (not scheduled) | - | - | - |
 
 Parser accuracy (force questions): {'val': 1.0, 'test': 1.0, 'test_heldout': 1.0}
 
@@ -28,16 +28,39 @@ Parser accuracy (force questions): {'val': 1.0, 'test': 1.0, 'test_heldout': 1.0
 | Option A | test | 3 | 0.7586 ± 0.0057 | 0.0344 ± 0.0005 | 0.5597 ± 0.0040 | 0.0196 ± 0.0002 |
 | Option A | test_heldout | 3 | -0.3835 ± 0.2445 | 0.1094 ± 0.0124 | 0.1629 ± 0.2369 | 0.0303 ± 0.0066 |
 
-## Language-geometry interface generalization (`scripts/64_interface_generalization_study.py`, 3 seeds)
+## Language-geometry interface generalization (`scripts/64_interface_generalization_study.py`, 3 data seeds x 3 model seeds)
 
-All four interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits:
+All five interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits, evaluated on frozen held-out templates (`data/ood_templates_v1.json`). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items:
 
-| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos | Rule parse rate (ID / OOD) |
+### Matched supervision (`--supervision matched`: pointer CE + per-atom force MSE across all learned arms)
+
+| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos | Rule parse rate (ID / OOD single / group) |
 |---|---|---|---|---|---|
-| Rule parser + O(3) executor (`rule_exec`) | 0.8856 ± 0.0053 | 0.0000 ± 0.0000 | 0.0000 ± 0.0000 | 0.0000 ± 0.0000 | 0.980 / 0.000 |
-| Option A continuous (`optA_cont`) | 0.3687 ± 0.0063 | 0.3429 ± 0.0254 | 0.1474 ± 0.0176 | 0.7954 ± 0.0162 | learned |
-| Option B/C-lite continuous (`optBC_cont`) | 0.4028 ± 0.1497 | 0.3730 ± 0.1559 | 0.1838 ± 0.0926 | 0.7474 ± 0.0631 | learned |
-| Neuro-symbolic + O(3) executor (`GroupProgModel`) | 0.8718 ± 0.0107 | 0.7984 ± 0.0775 | 0.5162 ± 0.0511 | 0.8687 ± 0.0321 | learned |
+| Rule parser + O(3) executor (`rule_exec`) | 0.8825 [0.8627, 0.9044] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | 0.989 / 0.000 / 0.000 |
+| Rule parser + OOD synonyms & group rule (`rule_exec+syn`) | 0.8825 [0.8627, 0.9044] | 0.8825 [0.8627, 0.9044] | 0.8522 [0.8314, 0.8715] | 0.8413 [0.8151, 0.8671] | 0.989 / 0.989 / 0.917 |
+| Option A continuous (`optA_cont`) | 0.8156 [0.7926, 0.8371] | 0.6430 [0.6119, 0.6736] | 0.2081 [0.1793, 0.2358] | 0.8467 [0.8259, 0.8669] | learned |
+| Option B/C-lite continuous (`optBC_cont`) | 0.8494 [0.8276, 0.8709] | 0.7610 [0.7348, 0.7880] | 0.4178 [0.3866, 0.4477] | 0.8582 [0.8394, 0.8761] | learned |
+| Neuro-symbolic + O(3) executor (`GroupProgModel`) | 0.8360 [0.8119, 0.8590] | 0.6942 [0.6675, 0.7224] | 0.3798 [0.3494, 0.4099] | 0.8569 [0.8376, 0.8757] | learned |
+
+### Output-only supervision (`--supervision output_only`: final 3D vector MSE only)
+
+| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos | Rule parse rate (ID / OOD single / group) |
+|---|---|---|---|---|---|
+| Rule parser + O(3) executor (`rule_exec`) | 0.8825 [0.8627, 0.9044] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | 0.989 / 0.000 / 0.000 |
+| Rule parser + OOD synonyms & group rule (`rule_exec+syn`) | 0.8825 [0.8627, 0.9044] | 0.8825 [0.8627, 0.9044] | 0.8522 [0.8314, 0.8715] | 0.8413 [0.8151, 0.8671] | 0.989 / 0.989 / 0.917 |
+| Option A continuous (`optA_cont`) | 0.5040 [0.4718, 0.5373] | 0.4106 [0.3756, 0.4457] | 0.1478 [0.1226, 0.1743] | 0.8013 [0.7768, 0.8235] | learned |
+| Option B/C-lite continuous (`optBC_cont`) | 0.5141 [0.4850, 0.5447] | 0.4775 [0.4465, 0.5074] | 0.1817 [0.1566, 0.2049] | 0.7842 [0.7609, 0.8050] | learned |
+| Neuro-symbolic + O(3) executor (`GroupProgModel`) | 0.3172 [0.2894, 0.3436] | 0.2805 [0.2536, 0.3074] | 0.0783 [0.0579, 0.0982] | 0.5884 [0.5593, 0.6167] | learned |
+
+### Historical native supervision (`--supervision native`: auxiliary losses on `group_prog` only)
+
+| Interface | `rigid_single` cos | `ood_synonym_single` cos | `ood_synonym_comp` cos | `group_ood` cos | Rule parse rate (ID / OOD single / group) |
+|---|---|---|---|---|---|
+| Rule parser + O(3) executor (`rule_exec`) | 0.8825 [0.8627, 0.9044] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | 0.0000 [0.0000, 0.0000] | 0.989 / 0.000 / 0.000 |
+| Rule parser + OOD synonyms & group rule (`rule_exec+syn`) | 0.8825 [0.8627, 0.9044] | 0.8825 [0.8627, 0.9044] | 0.8522 [0.8314, 0.8715] | 0.8413 [0.8151, 0.8671] | 0.989 / 0.989 / 0.917 |
+| Option A continuous (`optA_cont`) | 0.5040 [0.4718, 0.5373] | 0.4106 [0.3756, 0.4457] | 0.1478 [0.1226, 0.1743] | 0.8013 [0.7768, 0.8235] | learned |
+| Option B/C-lite continuous (`optBC_cont`) | 0.5141 [0.4850, 0.5447] | 0.4775 [0.4465, 0.5074] | 0.1817 [0.1566, 0.2049] | 0.7842 [0.7609, 0.8050] | learned |
+| Neuro-symbolic + O(3) executor (`GroupProgModel`) | 0.8360 [0.8119, 0.8590] | 0.6942 [0.6675, 0.7224] | 0.3798 [0.3494, 0.4099] | 0.8569 [0.8376, 0.8757] | learned |
 
 ## Cross-attention parameter & system-size scaling (`scripts/66_scaling_benchmark.py`)
 
