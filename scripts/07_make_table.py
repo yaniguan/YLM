@@ -12,8 +12,19 @@ import argparse
 from collections import defaultdict
 import glob
 import json
+import os
+from pathlib import Path
+import pickle
+import sys
 
 import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from src.baselines import zero_vector_metrics  # noqa: E402
+
+DEFAULT_ZERO_BASELINE_JSON = REPO_ROOT / "checkpoints" / "v0" / "zero_vector_baseline.json"
 
 NAMES = {
     "minilm": "YLM (Option A) + MiniLM",
@@ -54,7 +65,65 @@ def fmt_sci(values):
     return f"{np.max(values):.0e}" if values else "-"
 
 
-def build_table(folders: list[str], out_path: str = "results.md") -> str:
+def compute_or_load_zero_vector_baseline(
+    *,
+    labels_path: str | os.PathLike = REPO_ROOT / "data" / "qm9_xtb.pkl",
+    questions_path: str | os.PathLike = REPO_ROOT / "data" / "tensorqa_v0.json",
+    receipt_path: str | os.PathLike = DEFAULT_ZERO_BASELINE_JSON,
+    write_receipt: bool = False,
+) -> dict | None:
+    """Compute exact TensorQA-v0 zero-vector MAE from unpacked data, or load the committed receipt."""
+    lp = Path(labels_path)
+    qp = Path(questions_path)
+    rp = Path(receipt_path)
+    if lp.exists() and qp.exists():
+        with open(lp, "rb") as handle:
+            labels = pickle.load(handle)
+        with open(qp, encoding="utf-8") as handle:
+            questions = json.load(handle)
+        out: dict = {
+            "baseline": "zero_vector",
+            "generator": "scripts/07_make_table.py:compute_or_load_zero_vector_baseline",
+            "units": {"dipole": "e*bohr", "force": "hartree/bohr"},
+            "eval_rotations": 32,
+            "eval_seed": 0,
+            "splits": {},
+        }
+        for split in ("test", "test_heldout"):
+            dip_t = np.asarray(
+                [labels[int(q["mol"])]["dipole"] for q in questions if q["split"] == split and q["task"] == "dipole"],
+                dtype=np.float64,
+            )
+            frc_t = np.asarray(
+                [
+                    labels[int(q["mol"])]["forces"][int(q["atom"])]
+                    for q in questions
+                    if q["split"] == split and q["task"] == "force"
+                ],
+                dtype=np.float64,
+            )
+            out["splits"][split] = {
+                "dipole": zero_vector_metrics(dip_t, n_rot=32, seed=0),
+                "force": zero_vector_metrics(frc_t, n_rot=32, seed=0),
+            }
+        if write_receipt:
+            rp.parent.mkdir(parents=True, exist_ok=True)
+            rp.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+        return out
+    if rp.exists():
+        return json.loads(rp.read_text(encoding="utf-8"))
+    return None
+
+
+def build_table(
+    folders: list[str],
+    out_path: str = "results.md",
+    *,
+    labels_path: str | os.PathLike = REPO_ROOT / "data" / "qm9_xtb.pkl",
+    questions_path: str | os.PathLike = REPO_ROOT / "data" / "tensorqa_v0.json",
+    zero_baseline_json: str | os.PathLike = DEFAULT_ZERO_BASELINE_JSON,
+    write_zero_baseline: bool = False,
+) -> str:
     groups = defaultdict(list)
     for folder in folders:
         for path in sorted(glob.glob(f"{folder}/*/results.json")):
@@ -64,11 +133,19 @@ def build_table(folders: list[str], out_path: str = "results.md") -> str:
             if key is not None:
                 groups[key].append(r)
 
+    zero_ref = compute_or_load_zero_vector_baseline(
+        labels_path=labels_path,
+        questions_path=questions_path,
+        receipt_path=zero_baseline_json,
+        write_receipt=write_zero_baseline,
+    )
+
     lines = [
         "# Results: TensorQA-v0",
         "",
         "Mean ± std over seeds. 32 random rotations per test question (8 for the LLM baseline).",
         "MAE units: dipole e·bohr, force hartree/bohr. eq_err = max over test questions of ||f(Rx) - R f(x)|| / ||f(x)||.",
+        "Zero-vector row reports exact unrotated target MAE (`mean(|target|)`, cosine `undefined`); averaged over the 32 random rotations (`seed=0`), `mean_R(|R target|)` is `0.612` (`dipole`) and `0.0425` (`force`).",
         "",
     ]
     for split in ["test", "test_heldout"]:
@@ -102,6 +179,25 @@ def build_table(folders: list[str], out_path: str = "results.md") -> str:
                 ])
                 + " |"
             )
+        if zero_ref is not None and split in zero_ref.get("splits", {}):
+            zd = zero_ref["splits"][split]["dipole"]
+            zf = zero_ref["splits"][split]["force"]
+            lines.append(
+                "| "
+                + " | ".join([
+                    "Zero vector (always 0)",
+                    "-",
+                    "-",
+                    f"{zd['mae_orig_frame']:.3f}",
+                    zd["cosine_status"],
+                    f"{zf['mae_orig_frame']:.5f}",
+                    zf["cosine_status"],
+                    "-",
+                    f"{zd['mae_orig_frame']:.3f}",
+                    "0e+00",
+                ])
+                + " |"
+            )
         lines.append("")
     text = "\n".join(lines)
     with open(out_path, "w", encoding="utf-8") as handle:
@@ -113,8 +209,19 @@ def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description="Build TensorQA-v0 results.md table.")
     parser.add_argument("folders", nargs="*", default=["runs"], help="Run folders containing */results.json")
     parser.add_argument("--out", default="results.md", help="Markdown file to write")
+    parser.add_argument("--labels", default=str(REPO_ROOT / "data" / "qm9_xtb.pkl"))
+    parser.add_argument("--questions", default=str(REPO_ROOT / "data" / "tensorqa_v0.json"))
+    parser.add_argument("--zero-baseline-json", default=str(DEFAULT_ZERO_BASELINE_JSON))
+    parser.add_argument("--write-zero-baseline", action="store_true")
     args = parser.parse_args(argv)
-    text = build_table(args.folders or ["runs"], out_path=args.out)
+    text = build_table(
+        args.folders or ["runs"],
+        out_path=args.out,
+        labels_path=args.labels,
+        questions_path=args.questions,
+        zero_baseline_json=args.zero_baseline_json,
+        write_zero_baseline=args.write_zero_baseline,
+    )
     print(text)
 
 

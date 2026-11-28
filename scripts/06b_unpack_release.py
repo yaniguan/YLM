@@ -3,6 +3,12 @@
 Using this script avoids rebuilding labels with `tblite` / `RDKit` (which produces a slightly different
 question count across builds) and verifies the pinned v0 SHA-256 digests and counts (`84,757` / `584`).
 
+Field coverage in unpacked `data/qm9_xtb.pkl` (`19,843` molecules, `356,749` total atoms; elements `H, C, N, O, F`):
+  - `pos` (`positions_bohr`) and `dipole` (`e*bohr`): finite for all `19,843` molecules (`100%`).
+  - `forces` (`hartree/bohr`): finite ONLY on atoms that are the target of a `force` question
+    (`57,211` of `356,749` atoms = `16.0%`); all remaining `299,538` atom force entries are `NaN`.
+  - `energy`: `NaN` across all `19,843` molecules (`0%`; `v0.1.0` stores vector answers only).
+
 Run:
   python scripts/06b_unpack_release.py --tarball data/release/tensorqa_v0.tar.gz
   python scripts/06b_unpack_release.py --download

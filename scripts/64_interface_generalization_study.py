@@ -9,6 +9,14 @@ multiple dataset seeds x model seeds (--data-seeds 0 1 2 --seeds 0 1 2):
   4. optBC_cont      Dual-pointer + unconstrained text-regressed continuous coefficients (B/C-lite)
   5. group_prog      Neuro-symbolic discrete operator + pointer/set-mask selector + exact O(3) executor
 
+Scope note on `group_ood` (`group_stats` in `results.json`):
+  Because the official `v0.1.0` release stores per-atom forces only on asked target atoms (`57,211` of
+  `356,749` atoms = `16.0%`), retaining an element-class group only when every atom of that class has a
+  finite force filters out almost all multi-carbon groups (`1,318` of `1,330` chosen molecules with >= 2
+  carbons in `data_seed=0`). As measured, `group_ood` evaluates net force on 2-3 N/O/F atoms of one element
+  class (`147` two-atom and `9` three-atom masks across `heteroatom`, `oxygen`, `nitrogen`, plus `2` `carbon`
+  pairs), not general multi-atom functional-group generalization.
+
 Supports three supervision regimes via --supervision {native,matched,output_only,all}:
   - matched:     Every learned arm receives output MSE + pointer CE + per-atom xTB force MSE
                  (plus task CE and group-mask BCE where dedicated heads exist).
@@ -25,7 +33,7 @@ Run:
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
@@ -48,6 +56,7 @@ from transformers import AutoModel, AutoTokenizer
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import src  # noqa: E402, F401
 from e3nn import o3  # noqa: E402
+from src.baselines import zero_vector_metrics  # noqa: E402
 from src.encoder import Encoder  # noqa: E402
 from src.irreps_to_text import IrrepsToText, invariants  # noqa: E402
 from src.parse_question import HEAD, resolve_program  # noqa: E402
@@ -650,7 +659,18 @@ def build_dataset(
         ood_cursors[task_name] = cur + 1
         return entry
 
-    def make_item(m_new, old_m, task_name, q_str, target, a=-1, b=-1, gmask=None, template_id=None):
+    def make_item(
+        m_new,
+        old_m,
+        task_name,
+        q_str,
+        target,
+        a=-1,
+        b=-1,
+        gmask=None,
+        template_id=None,
+        group_class: str | None = None,
+    ):
         gm = np.zeros(N_MAX, dtype=np.float32)
         if gmask is not None:
             for idx in gmask:
@@ -665,6 +685,7 @@ def build_dataset(
             "atoms": [int(a), int(b)],
             "group_mask": gm,
             "template_id": template_id,
+            "group_class": group_class,
         }
 
     for old_m in chosen_mols:
@@ -722,12 +743,23 @@ def build_dataset(
                 if np.linalg.norm(g_vec) > 2e-3:
                     if sp in ("train", "val"):
                         q_tr = rng.choice(TRAIN_TMPL["group"]).format(grp=grp_train)
-                        records[sp].append(make_item(m_new, old_m, "group", q_tr, g_vec, gmask=all_cls))
+                        records[sp].append(
+                            make_item(m_new, old_m, "group", q_tr, g_vec, gmask=all_cls, group_class=g_key)
+                        )
                     else:
                         t_ood = next_ood_template("group")
                         q_ood = t_ood["template"].format(grp=group_ood_phrases[g_key])
                         records["group_ood"].append(
-                            make_item(m_new, old_m, "group", q_ood, g_vec, gmask=all_cls, template_id=t_ood["id"])
+                            make_item(
+                                m_new,
+                                old_m,
+                                "group",
+                                q_ood,
+                                g_vec,
+                                gmask=all_cls,
+                                template_id=t_ood["id"],
+                                group_class=g_key,
+                            )
                         )
                     n_grp_added += 1
                     if sp not in ("train", "val") or n_grp_added >= 2:
@@ -1147,6 +1179,141 @@ def summarize_arm_split(run_records: list[dict], dseeds_order: list[int], boot_r
     return entry
 
 
+def compute_group_stats_for_seed(
+    chosen_mols: list[int],
+    raw_splits: dict[str, list[dict]],
+    labels: list[dict],
+) -> dict:
+    """Compute unique strings, mask-size histogram, class counts, and NaN-force drop counts for one data seed."""
+    class_names = [cls_name for cls_name, _, _ in GROUP_DEFS]
+    splits_out = {}
+    for sp_name in ("train", "val", "group_ood"):
+        grp_items = [it for it in raw_splits.get(sp_name, []) if it["task_name"] == "group"]
+        uniq_q = sorted({it["question"] for it in grp_items})
+        ms_hist = Counter(int(round(float(np.sum(it["group_mask"])))) for it in grp_items)
+        cls_cnt = Counter(str(it.get("group_class") or "unknown") for it in grp_items)
+        splits_out[sp_name] = {
+            "n_items": len(grp_items),
+            "n_unique_strings": len(uniq_q),
+            "unique_strings": uniq_q,
+            "mask_size_histogram": {str(k): int(ms_hist[k]) for k in sorted(ms_hist)},
+            "class_counts": {c: int(cls_cnt.get(c, 0)) for c in class_names},
+        }
+
+    nan_drop_by_class = {}
+    for cls_name, pred_fn, _ in GROUP_DEFS:
+        n_ge2 = 0
+        n_all_finite = 0
+        for old_m in chosen_mols:
+            lab = labels[old_m]
+            z_m = [int(z) for z in lab["numbers"]]
+            f_m = np.asarray(lab["forces"], dtype=np.float64)
+            cls_idx = [i for i, z in enumerate(z_m) if pred_fn(z)]
+            if len(cls_idx) >= 2:
+                n_ge2 += 1
+                if all(np.isfinite(f_m[i]).all() for i in cls_idx):
+                    n_all_finite += 1
+        nan_drop_by_class[cls_name] = {
+            "chosen_molecules_with_ge2_atoms": n_ge2,
+            "all_class_forces_finite": n_all_finite,
+            "dropped_for_missing_nan_forces": n_ge2 - n_all_finite,
+        }
+
+    return {
+        "splits": splits_out,
+        "candidate_molecules_by_class": nan_drop_by_class,
+    }
+
+
+def compute_group_stats(
+    datasets_by_dseed: dict[int, tuple[list[int], dict[str, list[dict]]]],
+    labels: list[dict],
+    *,
+    min_group_class_count: int = 0,
+) -> dict:
+    """Aggregate `group_stats` across data seeds and fail loudly if any class count falls below threshold."""
+    by_seed = {}
+    dseeds_sorted = sorted(datasets_by_dseed)
+    for ds in dseeds_sorted:
+        chosen_mols, raw_splits = datasets_by_dseed[ds]
+        st = compute_group_stats_for_seed(chosen_mols, raw_splits, labels)
+        by_seed[str(ds)] = st
+        if min_group_class_count > 0:
+            for sp_check in ("train", "group_ood"):
+                for cls_name, cnt in st["splits"][sp_check]["class_counts"].items():
+                    if cnt < min_group_class_count:
+                        raise ValueError(
+                            f"Group class count violation on data_seed={ds} split={sp_check!r}: "
+                            f"class {cls_name!r} has {cnt} items (< min_group_class_count={min_group_class_count})."
+                        )
+
+    primary = by_seed[str(dseeds_sorted[0])]
+    pooled_group_ood_strings = sorted(
+        {q for ds in dseeds_sorted for q in by_seed[str(ds)]["splits"]["group_ood"]["unique_strings"]}
+    )
+    pooled_hist: Counter[str] = Counter()
+    pooled_cls: Counter[str] = Counter()
+    for ds in dseeds_sorted:
+        g_sp = by_seed[str(ds)]["splits"]["group_ood"]
+        for k, v in g_sp["mask_size_histogram"].items():
+            pooled_hist[k] += int(v)
+        for k, v in g_sp["class_counts"].items():
+            pooled_cls[k] += int(v)
+
+    return {
+        "min_group_class_count_enforced": int(min_group_class_count),
+        "note": (
+            "Official TensorQA-v0.1.0 stores forces only on asked target atoms (57,211 of 356,749 atoms = 16.0%); "
+            "requiring all atoms of an element class to have finite forces filters out almost all multi-carbon "
+            "molecules and restricts group_ood to 2-3 atom N/O/F sums (plus 2 carbon pairs per seed)."
+        ),
+        "splits": primary["splits"],
+        "candidate_molecules_by_class": primary["candidate_molecules_by_class"],
+        "pooled_group_ood_across_data_seeds": {
+            "n_data_seeds": len(dseeds_sorted),
+            "n_items_total": sum(by_seed[str(ds)]["splits"]["group_ood"]["n_items"] for ds in dseeds_sorted),
+            "n_unique_strings_union": len(pooled_group_ood_strings),
+            "mask_size_histogram_total": dict(pooled_hist),
+            "class_counts_total": dict(pooled_cls),
+        },
+        "by_data_seed": by_seed,
+    }
+
+
+def compute_zero_vector_by_split(
+    datasets_by_dseed: dict[int, tuple[list[int], dict[str, list[dict]]]],
+    dseeds_order: list[int],
+    boot_replicates: int = 2000,
+) -> dict[str, dict]:
+    """Compute exact `zero_vector` baseline MAE (hartree/bohr) and undefined cosine per evaluation split."""
+    out: dict[str, dict] = {}
+    for sp_name in EVAL_NAMES:
+        mae_runs: list[float] = []
+        item_mae_by_d: list[np.ndarray] = []
+        n_total = 0
+        for ds in dseeds_order:
+            items = datasets_by_dseed[ds][1][sp_name]
+            targets = np.stack([it["target"] for it in items], axis=0).astype(np.float64)
+            zm = zero_vector_metrics(targets)
+            mae_runs.append(float(zm["mae"]))
+            per_item_mae = np.abs(targets).mean(axis=-1)
+            item_mae_by_d.append(per_item_mae)
+            n_total += int(zm["n"])
+        mae_ci = bootstrap_ci_over_items(item_mae_by_d, n_boot=boot_replicates, seed=1)
+        out[sp_name] = {
+            "cosine_mean": None,
+            "cosine_std": None,
+            "cosine_ci95": None,
+            "cosine_status": "undefined",
+            "mae_mean": round(float(np.mean(mae_runs)), 5),
+            "mae_std": round(float(np.std(mae_runs)), 5),
+            "mae_ci95": [round(mae_ci[0], 5), round(mae_ci[1], 5)],
+            "n_runs": len(dseeds_order),
+            "n_items_across_data_seeds": n_total,
+        }
+    return out
+
+
 def main(argv: list[str] | None = None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--labels", required=True)
@@ -1165,6 +1332,17 @@ def main(argv: list[str] | None = None):
     ap.add_argument("--threads", type=int, default=2, help="CPU threads per worker")
     ap.add_argument("--workers", type=int, default=3, help="Parallel worker processes across data seeds")
     ap.add_argument("--bootstrap-samples", type=int, default=2000)
+    ap.add_argument(
+        "--min-group-class-count",
+        type=int,
+        default=1,
+        help="Minimum required item count for every element class in train and group_ood (fails loudly if violated)",
+    )
+    ap.add_argument(
+        "--recompute-metadata-only",
+        action="store_true",
+        help=" deterministically recompute group_stats and zero_vector baseline and merge into --out JSON",
+    )
     ap.add_argument("--out", default="results/interface_generalization/results.json")
     args = ap.parse_args(argv)
 
@@ -1185,6 +1363,40 @@ def main(argv: list[str] | None = None):
             for it in items:
                 union_questions.add(it["question"])
         print(f"data_seed={dseed} split counts:", {k: len(v) for k, v in raw_splits.items()}, flush=True)
+
+    group_stats = compute_group_stats(
+        datasets_by_dseed,
+        labels,
+        min_group_class_count=args.min_group_class_count,
+    )
+    zero_vector_block = compute_zero_vector_by_split(
+        datasets_by_dseed,
+        args.data_seeds,
+        boot_replicates=args.bootstrap_samples,
+    )
+
+    if args.recompute_metadata_only:
+        out_p = Path(args.out)
+        if not out_p.exists():
+            raise FileNotFoundError(f"--recompute-metadata-only requires existing {out_p}")
+        existing = json.loads(out_p.read_text(encoding="utf-8"))
+        computed_counts = {
+            str(ds): {k: len(datasets_by_dseed[ds][1][k]) for k in datasets_by_dseed[ds][1]}
+            for ds in args.data_seeds
+        }
+        if existing.get("split_counts_by_data_seed") != computed_counts:
+            raise ValueError(
+                f"Split count mismatch vs {out_p}: expected {existing.get('split_counts_by_data_seed')}, "
+                f"got {computed_counts}"
+            )
+        existing["group_stats"] = group_stats
+        existing["zero_vector"] = zero_vector_block
+        for mode_k in SUPERVISION_MODES:
+            if mode_k in existing and isinstance(existing[mode_k], dict):
+                existing[mode_k]["zero_vector"] = zero_vector_block
+        out_p.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+        print(f"Updated group_stats and zero_vector in {out_p}", flush=True)
+        return existing
 
     sorted_old_mols = sorted(union_old_mols)
     global_mol_to_pool = {old_m: idx for idx, old_m in enumerate(sorted_old_mols)}
@@ -1435,6 +1647,7 @@ def main(argv: list[str] | None = None):
             "supervision_mode": sup_mode,
             "supervision_by_arm": supervision_by_arm(sup_mode),
             "interfaces": interfaces_block,
+            "zero_vector": zero_vector_block,
             "per_template_ood": per_tmpl_out,
         }
 
@@ -1473,6 +1686,8 @@ def main(argv: list[str] | None = None):
         "split_counts": {
             k: len(datasets_by_dseed[args.data_seeds[0]][1][k]) for k in datasets_by_dseed[args.data_seeds[0]][1]
         },
+        "group_stats": group_stats,
+        "zero_vector": zero_vector_block,
         "group_prog_o3_equivariance": {
             "mean_rotation_rel_err": float(np.mean(rot_errs)),
             "mean_reflection_rel_err": float(np.mean(ref_errs)),

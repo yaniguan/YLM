@@ -20,12 +20,16 @@
     "dipole": {
       "cosine": 0.983,
       "mae_debye": 0.2691,
-      "n": 100
+      "n": 100,
+      "zero_vector_mae_debye": 1.4428,
+      "zero_vector_cosine": "undefined"
     },
     "force": {
       "cosine": 0.2468,
       "mae_ev_ang": 2.0097,
-      "n": 100
+      "n": 100,
+      "zero_vector_mae_ev_ang": 2.05,
+      "zero_vector_cosine": "undefined"
     },
     "o3_equivariance": {
       "mean_rotation_rel_err": 2.6434372670630952e-06,
@@ -48,7 +52,19 @@
         "question": "Predict the electric dipole moment.",
         "generated": " -> dipole <vec> Debye"
       }
-    ]
+    ],
+    "zero_vector": {
+      "dipole": {
+        "mae_debye": 1.4428,
+        "cosine": "undefined",
+        "n": 100
+      },
+      "force": {
+        "mae_ev_ang": 2.05,
+        "cosine": "undefined",
+        "n": 100
+      }
+    }
   },
   "test_heldout": {
     "n_eval": 200,
@@ -56,12 +72,16 @@
     "dipole": {
       "cosine": 0.9161,
       "mae_debye": 0.4847,
-      "n": 100
+      "n": 100,
+      "zero_vector_mae_debye": 1.4817,
+      "zero_vector_cosine": "undefined"
     },
     "force": {
       "cosine": 0.1096,
       "mae_ev_ang": 2.2552,
-      "n": 100
+      "n": 100,
+      "zero_vector_mae_ev_ang": 2.1998,
+      "zero_vector_cosine": "undefined"
     },
     "o3_equivariance": {
       "mean_rotation_rel_err": 2.5018092633681817e-06,
@@ -84,6 +104,18 @@
         "question": "Report the total dipole of the structure.",
         "generated": " -> <vec> DeV DeV/A"
       }
-    ]
+    ],
+    "zero_vector": {
+      "dipole": {
+        "mae_debye": 1.4817,
+        "cosine": "undefined",
+        "n": 100
+      },
+      "force": {
+        "mae_ev_ang": 2.1998,
+        "cosine": "undefined",
+        "n": 100
+      }
+    }
   }
 }

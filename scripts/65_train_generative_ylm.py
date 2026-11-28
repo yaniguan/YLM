@@ -25,6 +25,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import src  # noqa: E402, F401
 from e3nn import o3  # noqa: E402
+from src.baselines import zero_vector_metrics  # noqa: E402
 from src.tasks.common import (  # noqa: E402
     Example,
     Seg,
@@ -36,6 +37,15 @@ from src.tasks.common import (  # noqa: E402
 from src.tasks.tokenizer import CharTokenizer, VEC_TOKEN  # noqa: E402
 from src.toolkit.ingest import AU_DIPOLE_TO_DEBYE, AU_FORCE_TO_EV_ANG  # noqa: E402
 from src.ylm_lm import YLMCausalLM, YLMConfig  # noqa: E402
+
+
+def split_zero_vector_summary(eval_examples: list[Example]) -> dict[str, dict]:
+    dip_targets = [ex.meta["vec_targets"][0] for ex in eval_examples if ex.meta["task"] == "dipole"]
+    frc_targets = [ex.meta["vec_targets"][0] for ex in eval_examples if ex.meta["task"] == "force"]
+    return {
+        "dipole": zero_vector_metrics(dip_targets),
+        "force": zero_vector_metrics(frc_targets),
+    }
 
 
 def make_examples(labels, questions, split: str, limit: int, seed: int = 0) -> list[Example]:
@@ -119,18 +129,35 @@ def evaluate_generative(model: YLMCausalLM, tok: CharTokenizer, eval_examples: l
                     if np.linalg.norm(v0) > 1e-4:
                         bucket.append(float(np.linalg.norm(vr - v0 @ Q.T) / np.linalg.norm(v0)))
 
+    zv = split_zero_vector_summary(eval_examples)
     return {
         "n_eval": len(eval_examples),
         "vec_emission_rate": round(vec_rate / max(len(eval_examples), 1), 4),
         "dipole": {
             "cosine": round(float(np.mean(by_task["dipole"]["cos"])), 4),
             "mae_debye": round(float(np.mean(by_task["dipole"]["mae"])), 4),
+            "zero_vector_mae_debye": round(float(zv["dipole"]["mae"]), 4),
+            "zero_vector_cosine": zv["dipole"]["cosine_status"],
             "n": len(by_task["dipole"]["cos"]),
         },
         "force": {
             "cosine": round(float(np.mean(by_task["force"]["cos"])), 4),
             "mae_ev_ang": round(float(np.mean(by_task["force"]["mae"])), 4),
+            "zero_vector_mae_ev_ang": round(float(zv["force"]["mae"]), 4),
+            "zero_vector_cosine": zv["force"]["cosine_status"],
             "n": len(by_task["force"]["cos"]),
+        },
+        "zero_vector": {
+            "dipole": {
+                "mae_debye": round(float(zv["dipole"]["mae"]), 4),
+                "cosine": zv["dipole"]["cosine_status"],
+                "n": int(zv["dipole"]["n"]),
+            },
+            "force": {
+                "mae_ev_ang": round(float(zv["force"]["mae"]), 4),
+                "cosine": zv["force"]["cosine_status"],
+                "n": int(zv["force"]["n"]),
+            },
         },
         "o3_equivariance": {
             "mean_rotation_rel_err": float(np.mean(rot_errs)) if rot_errs else None,
@@ -141,6 +168,112 @@ def evaluate_generative(model: YLMCausalLM, tok: CharTokenizer, eval_examples: l
             for i in range(min(4, len(eval_examples)))
         ],
     }
+
+
+def update_zero_vector_artifacts(labels: list[dict], qs: list[dict], out_dir: Path, test_size: int = 200, seed: int = 0) -> None:
+    """Recompute and write exact zero-vector baseline metrics into `results.json` and `same_split_comparison.json`."""
+    test_ex = make_examples(labels, qs, "test", test_size, seed=seed + 2)
+    held_ex = make_examples(labels, qs, "test_heldout", test_size, seed=seed + 3)
+    zv_by_split = {
+        "test": split_zero_vector_summary(test_ex),
+        "test_heldout": split_zero_vector_summary(held_ex),
+    }
+
+    res_path = out_dir / "results.json"
+    if res_path.exists():
+        res_data = json.loads(res_path.read_text(encoding="utf-8"))
+        for sp_name, zv in zv_by_split.items():
+            if sp_name in res_data:
+                res_data[sp_name]["dipole"]["zero_vector_mae_debye"] = round(float(zv["dipole"]["mae"]), 4)
+                res_data[sp_name]["dipole"]["zero_vector_cosine"] = zv["dipole"]["cosine_status"]
+                res_data[sp_name]["force"]["zero_vector_mae_ev_ang"] = round(float(zv["force"]["mae"]), 4)
+                res_data[sp_name]["force"]["zero_vector_cosine"] = zv["force"]["cosine_status"]
+                res_data[sp_name]["zero_vector"] = {
+                    "dipole": {
+                        "mae_debye": round(float(zv["dipole"]["mae"]), 4),
+                        "cosine": zv["dipole"]["cosine_status"],
+                        "n": int(zv["dipole"]["n"]),
+                    },
+                    "force": {
+                        "mae_ev_ang": round(float(zv["force"]["mae"]), 4),
+                        "cosine": zv["force"]["cosine_status"],
+                        "n": int(zv["force"]["n"]),
+                    },
+                }
+        res_path.write_text(json.dumps(res_data, indent=2) + "\n", encoding="utf-8")
+
+    comp_path = out_dir / "same_split_comparison.json"
+    eval_ids_path = out_dir / "eval_ids.json"
+    if comp_path.exists() and eval_ids_path.exists():
+        comp_data = json.loads(comp_path.read_text(encoding="utf-8"))
+        eval_ids = json.loads(eval_ids_path.read_text(encoding="utf-8"))["splits"]
+        zv_model_entry: dict = {
+            "baseline": "always predict [0, 0, 0]",
+            "eval_rotations_1": {},
+            "eval_rotations_32": {},
+        }
+        for sp_name in ("test", "test_heldout"):
+            ids = eval_ids[sp_name]
+            dip_au = np.asarray(
+                [labels[int(qs[i]["mol"])]["dipole"] for i in ids if qs[i]["task"] == "dipole"],
+                dtype=np.float64,
+            )
+            frc_au = np.asarray(
+                [labels[int(qs[i]["mol"])]["forces"][int(qs[i]["atom"])] for i in ids if qs[i]["task"] == "force"],
+                dtype=np.float64,
+            )
+            d1 = zero_vector_metrics(dip_au, n_rot=1)
+            f1 = zero_vector_metrics(frc_au, n_rot=1)
+            d32 = zero_vector_metrics(dip_au, n_rot=32, seed=0)
+            f32 = zero_vector_metrics(frc_au, n_rot=32, seed=0)
+            zv_model_entry["eval_rotations_1"][sp_name] = {
+                "dipole": {
+                    "mae": d1["mae"],
+                    "mae_debye": d1["mae"] * AU_DIPOLE_TO_DEBYE,
+                    "cosine": None,
+                    "cosine_status": "undefined",
+                    "eq_err_mean": 0.0,
+                    "eq_err_max": 0.0,
+                    "n": d1["n"],
+                },
+                "force": {
+                    "mae": f1["mae"],
+                    "mae_ev_ang": f1["mae"] * AU_FORCE_TO_EV_ANG,
+                    "cosine": None,
+                    "cosine_status": "undefined",
+                    "eq_err_mean": 0.0,
+                    "eq_err_max": 0.0,
+                    "n": f1["n"],
+                },
+            }
+            zv_model_entry["eval_rotations_32"][sp_name] = {
+                "dipole": {
+                    "mae": d32["mae"],
+                    "mae_debye": d32["mae"] * AU_DIPOLE_TO_DEBYE,
+                    "cosine": None,
+                    "cosine_status": "undefined",
+                    "eq_err_mean": 0.0,
+                    "eq_err_max": 0.0,
+                    "n": d32["n"],
+                },
+                "force": {
+                    "mae": f32["mae"],
+                    "mae_ev_ang": f32["mae"] * AU_FORCE_TO_EV_ANG,
+                    "cosine": None,
+                    "cosine_status": "undefined",
+                    "eq_err_mean": 0.0,
+                    "eq_err_max": 0.0,
+                    "n": f32["n"],
+                },
+            }
+            if "generative_v0" in comp_data.get("models", {}) and sp_name in comp_data["models"]["generative_v0"]:
+                gen_sp = comp_data["models"]["generative_v0"][sp_name]
+                gen_sp["dipole"]["zero_vector_mae_debye"] = round(float(d1["mae"] * AU_DIPOLE_TO_DEBYE), 4)
+                gen_sp["dipole"]["zero_vector_cosine"] = "undefined"
+                gen_sp["force"]["zero_vector_mae_ev_ang"] = round(float(f1["mae"] * AU_FORCE_TO_EV_ANG), 4)
+                gen_sp["force"]["zero_vector_cosine"] = "undefined"
+        comp_data.setdefault("models", {})["zero_vector"] = zv_model_entry
+        comp_path.write_text(json.dumps(comp_data, indent=2) + "\n", encoding="utf-8")
 
 
 def main():
@@ -156,6 +289,11 @@ def main():
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument(
+        "--update-zero-baseline",
+        action="store_true",
+        help="Recompute zero-vector baseline metrics on the exact test/test_heldout subsets without retraining",
+    )
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -164,6 +302,10 @@ def main():
 
     labels = pickle.load(open(args.labels, "rb"))
     qs = json.load(open(args.questions, encoding="utf-8"))
+    if args.update_zero_baseline:
+        update_zero_vector_artifacts(labels, qs, Path(args.out_dir), test_size=args.test_size, seed=args.seed)
+        print(f"Updated zero-vector baseline metrics in {args.out_dir}", flush=True)
+        return
 
     train_ex = make_examples(labels, qs, "train", args.train_size, seed=args.seed)
     val_ex = make_examples(labels, qs, "val", args.val_size, seed=args.seed + 1)
@@ -260,6 +402,7 @@ def main():
     held_m = evaluate_generative(model, tok, held_ex)
 
     out_dir = Path(args.out_dir)
+    trained_elements = sorted({int(z) for ex in train_ex for z in ex.geom["Z"].tolist() if int(z) > 0})
     save_run_model(
         str(out_dir),
         model,
@@ -267,6 +410,7 @@ def main():
             "model_cfg": cfg.to_dict(),
             "args": {"arm": "xattnA_vec", "seed": args.seed, "epochs": args.epochs, "train_size": len(train_ex)},
             "units": {"dipole": "Debye", "force": "eV/A"},
+            "trained_elements": trained_elements,
         },
     )
     results = {

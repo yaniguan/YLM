@@ -2557,6 +2557,64 @@
           }
         }
       }
+    },
+    "zero_vector": {
+      "rigid_single": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.03945,
+        "mae_std": 0.00187,
+        "mae_ci95": [
+          0.03762,
+          0.04126
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 750
+      },
+      "ood_synonym_single": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.03945,
+        "mae_std": 0.00187,
+        "mae_ci95": [
+          0.03762,
+          0.04126
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 750
+      },
+      "ood_synonym_comp": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.04235,
+        "mae_std": 0.00035,
+        "mae_ci95": [
+          0.04058,
+          0.04428
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 1496
+      },
+      "group_ood": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.0476,
+        "mae_std": 0.0,
+        "mae_ci95": [
+          0.04499,
+          0.05031
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 468
+      }
     }
   },
   "native": {
@@ -5028,6 +5086,64 @@
           }
         }
       }
+    },
+    "zero_vector": {
+      "rigid_single": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.03945,
+        "mae_std": 0.00187,
+        "mae_ci95": [
+          0.03762,
+          0.04126
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 750
+      },
+      "ood_synonym_single": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.03945,
+        "mae_std": 0.00187,
+        "mae_ci95": [
+          0.03762,
+          0.04126
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 750
+      },
+      "ood_synonym_comp": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.04235,
+        "mae_std": 0.00035,
+        "mae_ci95": [
+          0.04058,
+          0.04428
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 1496
+      },
+      "group_ood": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.0476,
+        "mae_std": 0.0,
+        "mae_ci95": [
+          0.04499,
+          0.05031
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 468
+      }
     }
   },
   "output_only": {
@@ -7488,6 +7604,64 @@
             ]
           }
         }
+      }
+    },
+    "zero_vector": {
+      "rigid_single": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.03945,
+        "mae_std": 0.00187,
+        "mae_ci95": [
+          0.03762,
+          0.04126
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 750
+      },
+      "ood_synonym_single": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.03945,
+        "mae_std": 0.00187,
+        "mae_ci95": [
+          0.03762,
+          0.04126
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 750
+      },
+      "ood_synonym_comp": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.04235,
+        "mae_std": 0.00035,
+        "mae_ci95": [
+          0.04058,
+          0.04428
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 1496
+      },
+      "group_ood": {
+        "cosine_mean": null,
+        "cosine_std": null,
+        "cosine_ci95": null,
+        "cosine_status": "undefined",
+        "mae_mean": 0.0476,
+        "mae_std": 0.0,
+        "mae_ci95": [
+          0.04499,
+          0.05031
+        ],
+        "n_runs": 3,
+        "n_items_across_data_seeds": 468
       }
     }
   },
@@ -9970,6 +10144,597 @@
           ]
         }
       }
+    }
+  },
+  "group_stats": {
+    "min_group_class_count_enforced": 1,
+    "note": "Official TensorQA-v0.1.0 stores forces only on asked target atoms (57,211 of 356,749 atoms = 16.0%); requiring all atoms of an element class to have finite forces filters out almost all multi-carbon molecules and restricts group_ood to 2-3 atom N/O/F sums (plus 2 carbon pairs per seed).",
+    "splits": {
+      "train": {
+        "n_items": 1222,
+        "n_unique_strings": 12,
+        "unique_strings": [
+          "Compute the total force vector summed over all carbon atoms.",
+          "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+          "Compute the total force vector summed over all nitrogen atoms.",
+          "Compute the total force vector summed over all oxygen atoms.",
+          "Give the sum of forces on all carbon atoms in this molecule.",
+          "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+          "Give the sum of forces on all nitrogen atoms in this molecule.",
+          "Give the sum of forces on all oxygen atoms in this molecule.",
+          "What is the net force vector on all carbon atoms?",
+          "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+          "What is the net force vector on all nitrogen atoms?",
+          "What is the net force vector on all oxygen atoms?"
+        ],
+        "mask_size_histogram": {
+          "2": 1159,
+          "3": 63
+        },
+        "class_counts": {
+          "heteroatom": 630,
+          "oxygen": 393,
+          "nitrogen": 190,
+          "carbon": 9
+        }
+      },
+      "val": {
+        "n_items": 255,
+        "n_unique_strings": 10,
+        "unique_strings": [
+          "Compute the total force vector summed over all carbon atoms.",
+          "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+          "Compute the total force vector summed over all nitrogen atoms.",
+          "Compute the total force vector summed over all oxygen atoms.",
+          "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+          "Give the sum of forces on all nitrogen atoms in this molecule.",
+          "Give the sum of forces on all oxygen atoms in this molecule.",
+          "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+          "What is the net force vector on all nitrogen atoms?",
+          "What is the net force vector on all oxygen atoms?"
+        ],
+        "mask_size_histogram": {
+          "2": 242,
+          "3": 13
+        },
+        "class_counts": {
+          "heteroatom": 125,
+          "oxygen": 86,
+          "nitrogen": 43,
+          "carbon": 1
+        }
+      },
+      "group_ood": {
+        "n_items": 156,
+        "n_unique_strings": 31,
+        "unique_strings": [
+          "Add together the 3D forces acting at every heteroatom center (nitrogen, oxygen, or fluorine).",
+          "Add together the 3D forces acting at every nitrogen center.",
+          "Add together the 3D forces acting at every oxygen center.",
+          "Aggregate 3D force vector summed across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Aggregate 3D force vector summed across every nitrogen center?",
+          "Aggregate 3D force vector summed across every oxygen center?",
+          "Collective 3D force arrow experienced by every carbon center in the skeleton?",
+          "Collective 3D force arrow experienced by every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Collective 3D force arrow experienced by every nitrogen center?",
+          "Collective 3D force arrow experienced by every oxygen center?",
+          "Combined pulling force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Combined pulling force vector over every nitrogen center?",
+          "Cumulative Cartesian force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Cumulative Cartesian force vector over every oxygen center?",
+          "Fragment-level resultant force vector across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Fragment-level resultant force vector across every oxygen center?",
+          "Overall net force arrow across every heteroatom center (nitrogen, oxygen, or fluorine) in this structure?",
+          "Overall net force arrow across every oxygen center in this structure?",
+          "Resultant mechanical force vector acting on every carbon center in the skeleton?",
+          "Resultant mechanical force vector acting on every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Resultant mechanical force vector acting on every nitrogen center?",
+          "Resultant mechanical force vector acting on every oxygen center?",
+          "Sum all atomic force vectors belonging to every heteroatom center (nitrogen, oxygen, or fluorine).",
+          "Sum all atomic force vectors belonging to every oxygen center.",
+          "Summed 3D force load acting over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Summed 3D force load acting over every oxygen center?",
+          "Total force vector accumulated over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Total force vector accumulated over every nitrogen center?",
+          "Total force vector accumulated over every oxygen center?",
+          "Vector sum of forces acting across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+          "Vector sum of forces acting across every oxygen center?"
+        ],
+        "mask_size_histogram": {
+          "2": 147,
+          "3": 9
+        },
+        "class_counts": {
+          "heteroatom": 109,
+          "oxygen": 31,
+          "nitrogen": 14,
+          "carbon": 2
+        }
+      }
+    },
+    "candidate_molecules_by_class": {
+      "heteroatom": {
+        "chosen_molecules_with_ge2_atoms": 1313,
+        "all_class_forces_finite": 864,
+        "dropped_for_missing_nan_forces": 449
+      },
+      "oxygen": {
+        "chosen_molecules_with_ge2_atoms": 684,
+        "all_class_forces_finite": 560,
+        "dropped_for_missing_nan_forces": 124
+      },
+      "nitrogen": {
+        "chosen_molecules_with_ge2_atoms": 369,
+        "all_class_forces_finite": 260,
+        "dropped_for_missing_nan_forces": 109
+      },
+      "carbon": {
+        "chosen_molecules_with_ge2_atoms": 1330,
+        "all_class_forces_finite": 12,
+        "dropped_for_missing_nan_forces": 1318
+      }
+    },
+    "pooled_group_ood_across_data_seeds": {
+      "n_data_seeds": 3,
+      "n_items_total": 468,
+      "n_unique_strings_union": 40,
+      "mask_size_histogram_total": {
+        "2": 441,
+        "3": 27
+      },
+      "class_counts_total": {
+        "heteroatom": 327,
+        "oxygen": 93,
+        "nitrogen": 42,
+        "carbon": 6
+      }
+    },
+    "by_data_seed": {
+      "0": {
+        "splits": {
+          "train": {
+            "n_items": 1222,
+            "n_unique_strings": 12,
+            "unique_strings": [
+              "Compute the total force vector summed over all carbon atoms.",
+              "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+              "Compute the total force vector summed over all nitrogen atoms.",
+              "Compute the total force vector summed over all oxygen atoms.",
+              "Give the sum of forces on all carbon atoms in this molecule.",
+              "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+              "Give the sum of forces on all nitrogen atoms in this molecule.",
+              "Give the sum of forces on all oxygen atoms in this molecule.",
+              "What is the net force vector on all carbon atoms?",
+              "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+              "What is the net force vector on all nitrogen atoms?",
+              "What is the net force vector on all oxygen atoms?"
+            ],
+            "mask_size_histogram": {
+              "2": 1159,
+              "3": 63
+            },
+            "class_counts": {
+              "heteroatom": 630,
+              "oxygen": 393,
+              "nitrogen": 190,
+              "carbon": 9
+            }
+          },
+          "val": {
+            "n_items": 255,
+            "n_unique_strings": 10,
+            "unique_strings": [
+              "Compute the total force vector summed over all carbon atoms.",
+              "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+              "Compute the total force vector summed over all nitrogen atoms.",
+              "Compute the total force vector summed over all oxygen atoms.",
+              "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+              "Give the sum of forces on all nitrogen atoms in this molecule.",
+              "Give the sum of forces on all oxygen atoms in this molecule.",
+              "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+              "What is the net force vector on all nitrogen atoms?",
+              "What is the net force vector on all oxygen atoms?"
+            ],
+            "mask_size_histogram": {
+              "2": 242,
+              "3": 13
+            },
+            "class_counts": {
+              "heteroatom": 125,
+              "oxygen": 86,
+              "nitrogen": 43,
+              "carbon": 1
+            }
+          },
+          "group_ood": {
+            "n_items": 156,
+            "n_unique_strings": 31,
+            "unique_strings": [
+              "Add together the 3D forces acting at every heteroatom center (nitrogen, oxygen, or fluorine).",
+              "Add together the 3D forces acting at every nitrogen center.",
+              "Add together the 3D forces acting at every oxygen center.",
+              "Aggregate 3D force vector summed across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Aggregate 3D force vector summed across every nitrogen center?",
+              "Aggregate 3D force vector summed across every oxygen center?",
+              "Collective 3D force arrow experienced by every carbon center in the skeleton?",
+              "Collective 3D force arrow experienced by every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Collective 3D force arrow experienced by every nitrogen center?",
+              "Collective 3D force arrow experienced by every oxygen center?",
+              "Combined pulling force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Combined pulling force vector over every nitrogen center?",
+              "Cumulative Cartesian force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Cumulative Cartesian force vector over every oxygen center?",
+              "Fragment-level resultant force vector across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Fragment-level resultant force vector across every oxygen center?",
+              "Overall net force arrow across every heteroatom center (nitrogen, oxygen, or fluorine) in this structure?",
+              "Overall net force arrow across every oxygen center in this structure?",
+              "Resultant mechanical force vector acting on every carbon center in the skeleton?",
+              "Resultant mechanical force vector acting on every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Resultant mechanical force vector acting on every nitrogen center?",
+              "Resultant mechanical force vector acting on every oxygen center?",
+              "Sum all atomic force vectors belonging to every heteroatom center (nitrogen, oxygen, or fluorine).",
+              "Sum all atomic force vectors belonging to every oxygen center.",
+              "Summed 3D force load acting over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Summed 3D force load acting over every oxygen center?",
+              "Total force vector accumulated over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Total force vector accumulated over every nitrogen center?",
+              "Total force vector accumulated over every oxygen center?",
+              "Vector sum of forces acting across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Vector sum of forces acting across every oxygen center?"
+            ],
+            "mask_size_histogram": {
+              "2": 147,
+              "3": 9
+            },
+            "class_counts": {
+              "heteroatom": 109,
+              "oxygen": 31,
+              "nitrogen": 14,
+              "carbon": 2
+            }
+          }
+        },
+        "candidate_molecules_by_class": {
+          "heteroatom": {
+            "chosen_molecules_with_ge2_atoms": 1313,
+            "all_class_forces_finite": 864,
+            "dropped_for_missing_nan_forces": 449
+          },
+          "oxygen": {
+            "chosen_molecules_with_ge2_atoms": 684,
+            "all_class_forces_finite": 560,
+            "dropped_for_missing_nan_forces": 124
+          },
+          "nitrogen": {
+            "chosen_molecules_with_ge2_atoms": 369,
+            "all_class_forces_finite": 260,
+            "dropped_for_missing_nan_forces": 109
+          },
+          "carbon": {
+            "chosen_molecules_with_ge2_atoms": 1330,
+            "all_class_forces_finite": 12,
+            "dropped_for_missing_nan_forces": 1318
+          }
+        }
+      },
+      "1": {
+        "splits": {
+          "train": {
+            "n_items": 1234,
+            "n_unique_strings": 12,
+            "unique_strings": [
+              "Compute the total force vector summed over all carbon atoms.",
+              "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+              "Compute the total force vector summed over all nitrogen atoms.",
+              "Compute the total force vector summed over all oxygen atoms.",
+              "Give the sum of forces on all carbon atoms in this molecule.",
+              "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+              "Give the sum of forces on all nitrogen atoms in this molecule.",
+              "Give the sum of forces on all oxygen atoms in this molecule.",
+              "What is the net force vector on all carbon atoms?",
+              "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+              "What is the net force vector on all nitrogen atoms?",
+              "What is the net force vector on all oxygen atoms?"
+            ],
+            "mask_size_histogram": {
+              "2": 1158,
+              "3": 76
+            },
+            "class_counts": {
+              "heteroatom": 625,
+              "oxygen": 399,
+              "nitrogen": 198,
+              "carbon": 12
+            }
+          },
+          "val": {
+            "n_items": 254,
+            "n_unique_strings": 10,
+            "unique_strings": [
+              "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+              "Compute the total force vector summed over all nitrogen atoms.",
+              "Compute the total force vector summed over all oxygen atoms.",
+              "Give the sum of forces on all carbon atoms in this molecule.",
+              "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+              "Give the sum of forces on all nitrogen atoms in this molecule.",
+              "Give the sum of forces on all oxygen atoms in this molecule.",
+              "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+              "What is the net force vector on all nitrogen atoms?",
+              "What is the net force vector on all oxygen atoms?"
+            ],
+            "mask_size_histogram": {
+              "2": 242,
+              "3": 12
+            },
+            "class_counts": {
+              "heteroatom": 125,
+              "oxygen": 86,
+              "nitrogen": 42,
+              "carbon": 1
+            }
+          },
+          "group_ood": {
+            "n_items": 156,
+            "n_unique_strings": 34,
+            "unique_strings": [
+              "Add together the 3D forces acting at every heteroatom center (nitrogen, oxygen, or fluorine).",
+              "Add together the 3D forces acting at every nitrogen center.",
+              "Add together the 3D forces acting at every oxygen center.",
+              "Aggregate 3D force vector summed across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Aggregate 3D force vector summed across every oxygen center?",
+              "Collective 3D force arrow experienced by every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Collective 3D force arrow experienced by every oxygen center?",
+              "Combined pulling force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Combined pulling force vector over every nitrogen center?",
+              "Combined pulling force vector over every oxygen center?",
+              "Cumulative Cartesian force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Cumulative Cartesian force vector over every oxygen center?",
+              "Fragment-level resultant force vector across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Fragment-level resultant force vector across every nitrogen center?",
+              "Fragment-level resultant force vector across every oxygen center?",
+              "Overall net force arrow across every heteroatom center (nitrogen, oxygen, or fluorine) in this structure?",
+              "Overall net force arrow across every oxygen center in this structure?",
+              "Resultant mechanical force vector acting on every carbon center in the skeleton?",
+              "Resultant mechanical force vector acting on every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Resultant mechanical force vector acting on every nitrogen center?",
+              "Resultant mechanical force vector acting on every oxygen center?",
+              "Sum all atomic force vectors belonging to every heteroatom center (nitrogen, oxygen, or fluorine).",
+              "Sum all atomic force vectors belonging to every nitrogen center.",
+              "Sum all atomic force vectors belonging to every oxygen center.",
+              "Summed 3D force load acting over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Summed 3D force load acting over every nitrogen center?",
+              "Summed 3D force load acting over every oxygen center?",
+              "Total force vector accumulated over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Total force vector accumulated over every nitrogen center?",
+              "Total force vector accumulated over every oxygen center?",
+              "Vector sum of forces acting across every carbon center in the skeleton?",
+              "Vector sum of forces acting across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Vector sum of forces acting across every nitrogen center?",
+              "Vector sum of forces acting across every oxygen center?"
+            ],
+            "mask_size_histogram": {
+              "2": 147,
+              "3": 9
+            },
+            "class_counts": {
+              "heteroatom": 109,
+              "oxygen": 31,
+              "nitrogen": 14,
+              "carbon": 2
+            }
+          }
+        },
+        "candidate_molecules_by_class": {
+          "heteroatom": {
+            "chosen_molecules_with_ge2_atoms": 1312,
+            "all_class_forces_finite": 859,
+            "dropped_for_missing_nan_forces": 453
+          },
+          "oxygen": {
+            "chosen_molecules_with_ge2_atoms": 679,
+            "all_class_forces_finite": 566,
+            "dropped_for_missing_nan_forces": 113
+          },
+          "nitrogen": {
+            "chosen_molecules_with_ge2_atoms": 380,
+            "all_class_forces_finite": 267,
+            "dropped_for_missing_nan_forces": 113
+          },
+          "carbon": {
+            "chosen_molecules_with_ge2_atoms": 1330,
+            "all_class_forces_finite": 15,
+            "dropped_for_missing_nan_forces": 1315
+          }
+        }
+      },
+      "2": {
+        "splits": {
+          "train": {
+            "n_items": 1239,
+            "n_unique_strings": 12,
+            "unique_strings": [
+              "Compute the total force vector summed over all carbon atoms.",
+              "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+              "Compute the total force vector summed over all nitrogen atoms.",
+              "Compute the total force vector summed over all oxygen atoms.",
+              "Give the sum of forces on all carbon atoms in this molecule.",
+              "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+              "Give the sum of forces on all nitrogen atoms in this molecule.",
+              "Give the sum of forces on all oxygen atoms in this molecule.",
+              "What is the net force vector on all carbon atoms?",
+              "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+              "What is the net force vector on all nitrogen atoms?",
+              "What is the net force vector on all oxygen atoms?"
+            ],
+            "mask_size_histogram": {
+              "2": 1159,
+              "3": 80
+            },
+            "class_counts": {
+              "heteroatom": 644,
+              "oxygen": 393,
+              "nitrogen": 190,
+              "carbon": 12
+            }
+          },
+          "val": {
+            "n_items": 256,
+            "n_unique_strings": 10,
+            "unique_strings": [
+              "Compute the total force vector summed over all heteroatoms (nitrogen, oxygen, and fluorine).",
+              "Compute the total force vector summed over all nitrogen atoms.",
+              "Compute the total force vector summed over all oxygen atoms.",
+              "Give the sum of forces on all heteroatoms (nitrogen, oxygen, and fluorine) in this molecule.",
+              "Give the sum of forces on all nitrogen atoms in this molecule.",
+              "Give the sum of forces on all oxygen atoms in this molecule.",
+              "What is the net force vector on all carbon atoms?",
+              "What is the net force vector on all heteroatoms (nitrogen, oxygen, and fluorine)?",
+              "What is the net force vector on all nitrogen atoms?",
+              "What is the net force vector on all oxygen atoms?"
+            ],
+            "mask_size_histogram": {
+              "2": 243,
+              "3": 13
+            },
+            "class_counts": {
+              "heteroatom": 126,
+              "oxygen": 86,
+              "nitrogen": 43,
+              "carbon": 1
+            }
+          },
+          "group_ood": {
+            "n_items": 156,
+            "n_unique_strings": 34,
+            "unique_strings": [
+              "Add together the 3D forces acting at every heteroatom center (nitrogen, oxygen, or fluorine).",
+              "Add together the 3D forces acting at every nitrogen center.",
+              "Add together the 3D forces acting at every oxygen center.",
+              "Aggregate 3D force vector summed across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Aggregate 3D force vector summed across every nitrogen center?",
+              "Collective 3D force arrow experienced by every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Collective 3D force arrow experienced by every nitrogen center?",
+              "Collective 3D force arrow experienced by every oxygen center?",
+              "Combined pulling force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Combined pulling force vector over every nitrogen center?",
+              "Combined pulling force vector over every oxygen center?",
+              "Cumulative Cartesian force vector over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Cumulative Cartesian force vector over every nitrogen center?",
+              "Cumulative Cartesian force vector over every oxygen center?",
+              "Fragment-level resultant force vector across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Fragment-level resultant force vector across every nitrogen center?",
+              "Overall net force arrow across every heteroatom center (nitrogen, oxygen, or fluorine) in this structure?",
+              "Overall net force arrow across every nitrogen center in this structure?",
+              "Overall net force arrow across every oxygen center in this structure?",
+              "Resultant mechanical force vector acting on every carbon center in the skeleton?",
+              "Resultant mechanical force vector acting on every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Resultant mechanical force vector acting on every oxygen center?",
+              "Sum all atomic force vectors belonging to every carbon center in the skeleton.",
+              "Sum all atomic force vectors belonging to every heteroatom center (nitrogen, oxygen, or fluorine).",
+              "Sum all atomic force vectors belonging to every nitrogen center.",
+              "Sum all atomic force vectors belonging to every oxygen center.",
+              "Summed 3D force load acting over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Summed 3D force load acting over every oxygen center?",
+              "Total force vector accumulated over every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Total force vector accumulated over every nitrogen center?",
+              "Total force vector accumulated over every oxygen center?",
+              "Vector sum of forces acting across every heteroatom center (nitrogen, oxygen, or fluorine)?",
+              "Vector sum of forces acting across every nitrogen center?",
+              "Vector sum of forces acting across every oxygen center?"
+            ],
+            "mask_size_histogram": {
+              "2": 147,
+              "3": 9
+            },
+            "class_counts": {
+              "heteroatom": 109,
+              "oxygen": 31,
+              "nitrogen": 14,
+              "carbon": 2
+            }
+          }
+        },
+        "candidate_molecules_by_class": {
+          "heteroatom": {
+            "chosen_molecules_with_ge2_atoms": 1310,
+            "all_class_forces_finite": 879,
+            "dropped_for_missing_nan_forces": 431
+          },
+          "oxygen": {
+            "chosen_molecules_with_ge2_atoms": 679,
+            "all_class_forces_finite": 560,
+            "dropped_for_missing_nan_forces": 119
+          },
+          "nitrogen": {
+            "chosen_molecules_with_ge2_atoms": 358,
+            "all_class_forces_finite": 260,
+            "dropped_for_missing_nan_forces": 98
+          },
+          "carbon": {
+            "chosen_molecules_with_ge2_atoms": 1330,
+            "all_class_forces_finite": 15,
+            "dropped_for_missing_nan_forces": 1315
+          }
+        }
+      }
+    }
+  },
+  "zero_vector": {
+    "rigid_single": {
+      "cosine_mean": null,
+      "cosine_std": null,
+      "cosine_ci95": null,
+      "cosine_status": "undefined",
+      "mae_mean": 0.03945,
+      "mae_std": 0.00187,
+      "mae_ci95": [
+        0.03762,
+        0.04126
+      ],
+      "n_runs": 3,
+      "n_items_across_data_seeds": 750
+    },
+    "ood_synonym_single": {
+      "cosine_mean": null,
+      "cosine_std": null,
+      "cosine_ci95": null,
+      "cosine_status": "undefined",
+      "mae_mean": 0.03945,
+      "mae_std": 0.00187,
+      "mae_ci95": [
+        0.03762,
+        0.04126
+      ],
+      "n_runs": 3,
+      "n_items_across_data_seeds": 750
+    },
+    "ood_synonym_comp": {
+      "cosine_mean": null,
+      "cosine_std": null,
+      "cosine_ci95": null,
+      "cosine_status": "undefined",
+      "mae_mean": 0.04235,
+      "mae_std": 0.00035,
+      "mae_ci95": [
+        0.04058,
+        0.04428
+      ],
+      "n_runs": 3,
+      "n_items_across_data_seeds": 1496
+    },
+    "group_ood": {
+      "cosine_mean": null,
+      "cosine_std": null,
+      "cosine_ci95": null,
+      "cosine_status": "undefined",
+      "mae_mean": 0.0476,
+      "mae_std": 0.0,
+      "mae_ci95": [
+        0.04499,
+        0.05031
+      ],
+      "n_runs": 3,
+      "n_items_across_data_seeds": 468
     }
   }
 }

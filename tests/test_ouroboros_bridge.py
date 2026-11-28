@@ -129,6 +129,7 @@ def test_ouroboros_predictions_csv_abstention_and_cli_integration(tmp_path: Path
         str(csv_p),
         "--only-accepted",
         "--verify-o3",
+        "--allow-text-fallback",
         "--out-universe-jsonl", str(out_uni),
         "--json", str(out_json),
         "--html", str(out_html),

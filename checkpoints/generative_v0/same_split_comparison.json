@@ -36,12 +36,16 @@
         "dipole": {
           "cosine": 0.983,
           "mae_debye": 0.2691,
-          "n": 100
+          "n": 100,
+          "zero_vector_mae_debye": 1.4428,
+          "zero_vector_cosine": "undefined"
         },
         "force": {
           "cosine": 0.2468,
           "mae_ev_ang": 2.0097,
-          "n": 100
+          "n": 100,
+          "zero_vector_mae_ev_ang": 2.05,
+          "zero_vector_cosine": "undefined"
         },
         "o3_equivariance": {
           "mean_rotation_rel_err": 2.6434372670630952e-06,
@@ -72,12 +76,16 @@
         "dipole": {
           "cosine": 0.9161,
           "mae_debye": 0.4847,
-          "n": 100
+          "n": 100,
+          "zero_vector_mae_debye": 1.4817,
+          "zero_vector_cosine": "undefined"
         },
         "force": {
           "cosine": 0.1096,
           "mae_ev_ang": 2.2552,
-          "n": 100
+          "n": 100,
+          "zero_vector_mae_ev_ang": 2.1998,
+          "zero_vector_cosine": "undefined"
         },
         "o3_equivariance": {
           "mean_rotation_rel_err": 2.5018092633681817e-06,
@@ -267,6 +275,93 @@
             "atom_acc": 0.75,
             "n": 100,
             "mae_ev_ang": 0.6221270134139312
+          }
+        }
+      }
+    },
+    "zero_vector": {
+      "baseline": "always predict [0, 0, 0]",
+      "eval_rotations_1": {
+        "test": {
+          "dipole": {
+            "mae": 0.5676371177333333,
+            "mae_debye": 1.4427896419425854,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
+          },
+          "force": {
+            "mae": 0.039865715733333335,
+            "mae_ev_ang": 2.0499775244304614,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
+          }
+        },
+        "test_heldout": {
+          "dipole": {
+            "mae": 0.5829261551,
+            "mae_debye": 1.481650498744876,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
+          },
+          "force": {
+            "mae": 0.0427795135,
+            "mae_ev_ang": 2.1998110298002866,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
+          }
+        }
+      },
+      "eval_rotations_32": {
+        "test": {
+          "dipole": {
+            "mae": 0.58232221729744,
+            "mae_debye": 1.4801154419653078,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
+          },
+          "force": {
+            "mae": 0.04037298879603477,
+            "mae_ev_ang": 2.076062554089604,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
+          }
+        },
+        "test_heldout": {
+          "dipole": {
+            "mae": 0.6029873434229807,
+            "mae_debye": 1.5326409534090009,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
+          },
+          "force": {
+            "mae": 0.04440225547560288,
+            "mae_ev_ang": 2.2832557771663624,
+            "cosine": null,
+            "cosine_status": "undefined",
+            "eq_err_mean": 0.0,
+            "eq_err_max": 0.0,
+            "n": 100
           }
         }
       }

@@ -169,7 +169,7 @@ def test_motion_1o_ylm_causal_lm_exact_float64_o3_equivariance():
 
 
 def test_ylm_probe_v0_and_causal_lm_and_heavy_element_warning():
-    probe = YLMProbe.default()
+    probe = YLMProbe.default(allow_text_fallback=True)
     res = probe.ask(
         REPO_ROOT / "examples" / "water.xyz",
         "What is the force vector on the oxygen atom?",
@@ -179,20 +179,27 @@ def test_ylm_probe_v0_and_causal_lm_and_heavy_element_warning():
     assert len(res.vectors) == 1
     assert res.vectors[0].unit == "eV/A"
     assert res.o3_check is not None and res.o3_check.passed
+    assert res.o3_check.note == "symmetry check only"
     assert sum(res.l_channel_weights.values()) == pytest.approx(1.0, abs=1e-5)
     assert len(res.top_attended_atoms) == 3
 
-    # Heavy element Z >= 10 triggers explicit valence-analogue warning on QM9 v0 checkpoint
+    # Heavy element Z >= 10 triggers explicit untrained-element warning (never recommending generative_v0)
     heavy = StructureFrame(
         Z=[11, 17],  # NaCl
         pos_bohr=np.array([[0.0, 0.0, 0.0], [2.36 * ANGSTROM_TO_BOHR, 0.0, 0.0]]),
     )
     res_heavy = probe.ask(heavy, "What is the dipole moment of this molecule?")
-    assert any("remapped heavy atoms" in w for w in res_heavy.warnings)
+    assert res_heavy.degraded is True
+    assert any("Na(Z=11)" in w and "Cl(Z=17)" in w for w in res_heavy.warnings)
+    assert all("YLMCausalLM" not in w for w in res_heavy.warnings)
     assert res_heavy.vectors[0].unit == "Debye"
 
-    chk = verify_o3_equivariance(REPO_ROOT / "examples" / "water.xyz", "What is the dipole moment?")
-    assert chk.passed and chk.reflection_tested
+    chk = verify_o3_equivariance(
+        REPO_ROOT / "examples" / "water.xyz",
+        "What is the dipole moment?",
+        allow_text_fallback=True,
+    )
+    assert chk.passed and chk.reflection_tested and chk.note == "symmetry check only"
 
     # Test YLMProbe wrapping an in-memory YLMCausalLM with <vec> readout
     tok = CharTokenizer()

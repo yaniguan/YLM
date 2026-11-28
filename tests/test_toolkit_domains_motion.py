@@ -29,9 +29,11 @@ def _rand_o3(seed: int, improper: bool = True) -> np.ndarray:
 
 
 def test_electrolyte_domain_ssip_cip_agg_and_centrosymmetric_2e_channel():
-    probe = YLMProbe.default()
+    probe = YLMProbe.default(allow_text_fallback=True)
     f_ssip = load_structure(REPO_ROOT / "examples" / "li_ec_shell.xyz")
     res = analyze_electrolyte(f_ssip, probe=probe, verify_o3=True)
+    assert res.degraded is True
+    assert any("Li(Z=3)" in w for w in res.warnings)
     info = res.domain_summary
 
     assert info["motif"] == "SSIP"
@@ -96,7 +98,7 @@ def test_electrolyte_domain_ssip_cip_agg_and_centrosymmetric_2e_channel():
 
 
 def test_md_trajectory_grotthuss_cv_rattling_and_segnn_1o_1e_2e_decomposition():
-    probe = YLMProbe.default()
+    probe = YLMProbe.default(allow_text_fallback=True)
     traj_path = REPO_ROOT / "examples" / "proton_transfer_traj.extxyz"
     scan = scan_md_trajectory(traj_path, probe=probe, verify_o3=True)
 
@@ -148,7 +150,7 @@ def test_md_trajectory_grotthuss_cv_rattling_and_segnn_1o_1e_2e_decomposition():
 
 
 def test_drug_domain_2e_rings_hba_hbd_open_valence_and_linker_bridges():
-    probe = YLMProbe.default()
+    probe = YLMProbe.default(allow_text_fallback=True)
     f_pyr = load_structure(REPO_ROOT / "examples" / "indole_pocket.xyz")
     res = analyze_drug(f_pyr, probe=probe, verify_o3=True)
     info = res.domain_summary

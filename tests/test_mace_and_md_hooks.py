@@ -217,7 +217,7 @@ def test_ylm_causal_lm_and_probe_with_mace_backbone():
         # Also check YLMProbe.from_mace + out-of-vocabulary element fallback warning (Li=3 on MACE-OFF23 subset)
         torch.set_default_dtype(torch.float32)
         mace_f32 = SyntheticMACEModule(atomic_numbers=(1, 6, 7, 8, 9, 16, 17)).float()
-        probe = YLMProbe.from_mace("mace-off23-small", mace_model=mace_f32, text_dim=32)
+        probe = YLMProbe.from_mace("mace-off23-small", mace_model=mace_f32, text_dim=32, allow_text_fallback=True)
         with pytest.warns(UserWarning, match="Z=3"):
             res = probe.ask("examples/li_ec_shell.xyz", "What is the force on the lithium ion?", verify_o3=True)
         assert res.o3_check is not None and res.o3_check.passed
@@ -229,7 +229,15 @@ def test_ylm_causal_lm_and_probe_with_mace_backbone():
 def test_live_md_hooks_openmm_lammps_and_timeline_plot(tmp_path):
     # 1) Proton transfer trajectory via CLI --plot
     svg_cli = tmp_path / "grotthuss_timeline.svg"
-    rc = cli_main(["scan-traj", "examples/proton_transfer_traj.extxyz", "--dt-fs", "2.5", "--plot", str(svg_cli)])
+    rc = cli_main([
+        "scan-traj",
+        "examples/proton_transfer_traj.extxyz",
+        "--dt-fs",
+        "2.5",
+        "--allow-text-fallback",
+        "--plot",
+        str(svg_cli),
+    ])
     assert rc == 0
     assert svg_cli.exists()
     svg_text = svg_cli.read_text(encoding="utf-8")

@@ -6,6 +6,7 @@ Mean ± std over seeds (n = number of runs). MAE: force in hartree/bohr, dipole 
 
 | Model | n | force MAE | force cos | dipole cos | rotation error (mean) |
 |---|---|---|---|---|---|
+| Zero vector (always 0, unrotated / 32-rot) | - | 0.04175 / 0.0425 | undefined | undefined | 0.0e+00 |
 | Pipeline: rule parser -> atom index -> equivariant force model | 3 | 0.0057 ± 0.0001 | 0.970 | 0.978 | 2.6e-06 |
 | Scalar collapse (invariants only, rotation-augmented) | 3 | 0.0426 ± 0.0000 | -0.000 | 0.024 | 1.3e+00 |
 | Qwen2.5-0.5B coordinates as text, no hint, no aug (v1) | 1 | 0.0425 | 0.005 | 0.461 | 1.7e+00 |
@@ -30,7 +31,7 @@ Parser accuracy (force questions): {'val': 1.0, 'test': 1.0, 'test_heldout': 1.0
 
 ## Language-geometry interface generalization (`scripts/64_interface_generalization_study.py`, 3 data seeds x 3 model seeds)
 
-All five interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits, evaluated on frozen held-out templates (`data/ood_templates_v1.json`). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items:
+All five interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits, evaluated on frozen held-out templates (`data/ood_templates_v1.json`). Because unpacked `v0.1.0` carries forces only on asked target atoms (`57,211 / 356,749 = 16.0%`), `group_ood` covers net force on `2`–`3` `N/O/F` atoms of one element class (`147` two-atom and `9` three-atom masks per seed; `group_stats` in `results/interface_generalization/results.json`). Trivial `zero_vector` baseline MAEs are `0.03945`, `0.03945`, `0.04235`, and `0.04760` hartree/bohr across the four splits (`cosine = undefined`). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items:
 
 ### Matched supervision (`--supervision matched`: pointer CE + per-atom force MSE across all learned arms)
 
