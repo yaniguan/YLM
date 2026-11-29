@@ -1,7 +1,0 @@
-device cuda | train questions 61619 | scale [0.8147165179252625, 0.06038869917392731]
-parameters 380289
-resumed epoch 59 step 28438
-epoch 59 loss 0.0224 | val dipole mae 0.0802 cos 0.978 | force mae 0.00688 cos 0.955 atom_acc 0.449 | 69s
-test {"dipole": {"mae": 0.08026408522691653, "cosine": 0.9818429335919447, "eq_err_mean": 1.7373231822095493e-06, "eq_err_max": 4.655789234675467e-05}, "force": {"mae": 0.006971394006884301, "cosine": 0.9564152613872334, "eq_err_mean": 3.025515019030293e-06, "eq_err_max": 0.0005772560252808034, "atom_acc": 0.4435892950848347}}
-test_heldout {"dipole": {"mae": 0.3551989933560005, "cosine": 0.5991148403850234, "eq_err_mean": 3.379598934604886e-06, "eq_err_max": 0.0002030586765613407}, "force": {"mae": 0.016221295766271293, "cosine": 0.8263119154441455, "eq_err_mean": 2.9928672393287047e-06, "eq_err_max": 0.0003629400744102895, "atom_acc": 0.3239461255903446}}
-saved /u/scratch/y/yaniguan/autolab_gpu/ylm_runs/work_assist_3427365/options_v0/v0_optB_minilm_s2
