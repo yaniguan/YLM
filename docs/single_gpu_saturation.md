@@ -1,6 +1,6 @@
 # Single-GPU saturation (one H200 or B200)
 
-Status: measured on single GPU (`NVIDIA L40S` 48 GB on UCLA Hoffman2 `g19`, `2026-11-28`, base commit `63ecd71`) for colocated GRPO (`#69`) and sequence packing + Liger fused kernels (`#70`). H200/B200 columns remain design targets.
+Status: measured on single GPUs (`NVIDIA L40S` 48 GB on UCLA Hoffman2 `g19` and `NVIDIA A100-SXM4-40GB` on `g15`, `2026-11-28`–`2026-11-29`) for colocated GRPO (`#69`), sequence packing + Liger fused kernels (`#70`), and the 6-arm × 3-seed all-protocols padding vs protocol-boundary sequence packing training study ([`lab/results/protocol_packing_vs_padding.md`](../lab/results/protocol_packing_vs_padding.md)). H200/B200 columns remain design targets.
 
 Related: [lab_scale_plan.md](lab_scale_plan.md) (what we train), [lab_cost_setup.md](lab_cost_setup.md) (what it costs).
 
@@ -152,6 +152,33 @@ Implemented in [`src/tasks/packing.py`](../src/tasks/packing.py) (first-fit-decr
 | `GRPO` (`8` rollouts, policy + ref scoring) | 3,928.4 | **6,706.0** | **1.71x** | 25.03 GB | **9.98 GB** | **-15.05 GB (-60.1%)** |
 
 Note on `SFT`: at constant small micro-batch (`8` samples), `LigerFusedLinearCrossEntropyLoss` recomputes `lm_head` projections in chunks during backward (`0.72x` single-batch step speed) so the `151,936`-vocab FP32 logits tensor is never materialized — cutting peak VRAM by **64.6%** (`19.11 -> 6.76 GB`) and enabling `2x` larger micro-batches (`n=16, max_len=1024`) where unpacked `SFT` fails with `CUDA out of memory` (`> 44.4 GiB`) on `L40S`.
+
+### All-protocols 6-arm naive padding vs sequence packing 3-seed GPU study (`lab/protocol_packing_study.py`)
+
+While `#70` above profiled 20 steps on 5 synthetic prompts, [`lab/protocol_packing_study.py`](../lab/protocol_packing_study.py) runs a **90-run (`5` experiment blocks × `6` arms × `3` seeds `[0, 1, 2]`)** training performance comparison on UCLA Hoffman2 (`PyTorch 2.11.0+cu128`, `BF16` + LoRA `r=16`, `max_seq_len=1024`, `pack_seq_len=2048`) across all four YLM protocol suites (`seq_arm` 5 DNA/RNA families, `wetlab_protocols` = `commercial_protocols_v1` + decontaminated `BioProBench` `PQA/ORD/ERR` + strictly `eval_only` zero-shot `LAB-Bench`, `protocol_factors` `calisol` + `items_own`, and the `1,066`-item `pooled_all_protocols` multi-task curriculum; full JSON + Markdown report in [`lab/results/protocol_packing_vs_padding.json`](../lab/results/protocol_packing_vs_padding.json) and [`lab/results/protocol_packing_vs_padding.md`](../lab/results/protocol_packing_vs_padding.md)).
+
+#### Pooled All-YLM-Protocols (`n_train=1,066`, `89..1,024` tok, `NVIDIA L40S`, 3 seeds `mean +- std`)
+
+| Model / Arm (`NVIDIA L40S` 48 GB) | Pad waste | Real `tok/s` | Peak VRAM | Useful MFU | Iso-Epoch `seq_arm` / `BioPro ORD` $\tau$ / `CALiSol` / `LAB-Bench` | Iso-Wall Epochs | Iso-Wall `seq_arm` / `BioPro PQA` / `ORD` $\tau$ / `LAB-Bench` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **`Qwen3-0.6B`** `naive_global_pad` | 71.5% | 3,361 +- 7 | 37.55 GB | 3.32% | 58.9% / 0.409 / 55.9% / 26.0% | 1.22 +- 0.03 | 55.6% / 43.0% / 0.347 / 23.8% |
+| **`Qwen3-0.6B`** `naive_dynamic_pad` | 46.7% | 7,622 +- 38 | 37.55 GB | 7.53% | 58.3% / 0.406 / 54.2% / 25.2% | 2.79 +- 0.05 | 58.9% / 46.0% / 0.386 / 25.1% |
+| **`Qwen3-0.6B`** `length_bucketed_pad` | 1.0% | 14,246 +- 11 | 37.53 GB | 14.07% | 60.0% / 0.389 / 53.7% / 25.9% | 5.20 +- 0.16 | 61.1% / 46.3% / 0.378 / 26.2% |
+| **`Qwen3-0.6B`** `naive_concat_unmasked` | 3.8% | 11,417 +- 57 | 19.67 GB | 11.28% | 58.9% (`0.061` NLL) / 0.379 / 53.2% / 27.0% | 4.18 +- 0.14 | 63.9% / 44.0% / 0.390 / 25.2% |
+| **`Qwen3-0.6B`** `protocol_pack_tok_norm` | **0.7%** | **10,150 +- 46** | **12.33 GB** | **10.03%** | **60.6%** / 0.397 / 55.1% / 25.8% | 3.70 +- 0.10 | 59.4% / **48.3%** / **0.399** / **26.6%** |
+| **`Qwen3-0.6B`** `protocol_pack_seq_norm` | **0.7%** | 8,244 +- 253 | **12.33 GB** | 8.14% | **60.6%** / 0.370 / **56.7%** / 24.2% | 3.00 +- 0.00 | 60.6% / 45.3% / 0.370 / 24.2% |
+| **`Qwen3-1.7B`** `naive_global_pad` (`mb=4`) | 71.5% | 2,299 +- 9 | 33.87 GB | 6.56% | 52.8% / 0.522 / 54.3% / 25.7% | 0.83 +- 0.03 | 51.1% / 38.0% / 0.437 / 23.7% |
+| **`Qwen3-1.7B`** `naive_dynamic_pad` (`mb=4`) | 35.2% | 5,735 +- 44 | 30.22 GB | 16.35% | 53.9% / 0.490 / 54.7% / 26.0% | 2.05 +- 0.07 | 57.8% / 44.0% / 0.505 / 25.3% |
+| **`Qwen3-1.7B`** `length_bucketed_pad` (`mb=4`) | 0.4% | 8,096 +- 43 | 28.39 GB | 23.08% | 58.3% / 0.520 / 52.2% / 29.8% | 2.91 +- 0.10 | 58.3% / 48.0% / 0.531 / 28.7% |
+| **`Qwen3-1.7B`** `naive_concat_unmasked` | 3.7% | 7,017 +- 49 | 28.56 GB | 20.01% | **47.2%** (`0.072` NLL) / 0.514 / 53.8% / 26.7% | 2.50 +- 0.07 | 51.1% / 42.3% / 0.535 / 27.5% |
+| **`Qwen3-1.7B`** `protocol_pack_tok_norm` | **0.7%** | **6,498 +- 33** | **21.36 GB** | **18.53%** | 55.6% / **0.535** / **54.7%** / 26.2% | 2.33 +- 0.08 | 57.8% / 44.3% / **0.541** / 25.9% |
+| **`Qwen3-1.7B`** `protocol_pack_seq_norm` | **0.7%** | 5,599 +- 202 | **21.36 GB** | 15.97% | **56.1%** / 0.531 / 54.6% / **27.6%** | 2.00 +- 0.00 | 56.1% / 42.0% / 0.531 / **27.6%** |
+
+What the 90-run study establishes:
+1. **Throughput, MFU, and VRAM**: OBFD whole-protocol packing (`pack_seq_len=2048`) + Liger fused kernels cuts padding waste from `65.4%–83.6%` (`naive_global_pad`) to **`0.0%–1.7%`**, raises real non-pad `tok/s` by **`2.45x–3.02x`** (`3,361 -> 10,150 tok/s` on `0.6B`; `2,299 -> 6,498 tok/s` and `6.56% -> 18.53%` useful MFU on `1.7B`), and cuts peak VRAM by **`67.2%` on `0.6B` (`37.55 -> 12.33 GB`)** and **`36.9%` on `1.7B` (`33.87 -> 21.36 GB`, fitting a `24 GB` GPU)** — whereas `length_bucketed_pad` still requires `37.53 GB` (`0.6B`, `mb=8`) / `28.39 GB` (`1.7B`, `mb=4`) because unfused `151,936`-vocab FP32 logits spike HBM on long buckets.
+2. **Iso-Wall-Clock GPU Time advantage**: Given identical GPU seconds (`113 s` on `0.6B`, `111 s` on `1.7B`), `naive_global_pad` finishes only `1.22` (`0.6B`) / `0.83` (`1.7B`) epochs, trailing `protocol_pack_tok_norm` by **`-5.3 pp`–`-6.3 pp` on `BioProBench PQA`** and **`-0.052`–`-0.104` on `ORD` Kendall $\tau$** (`0.437 -> 0.541` on `1.7B`).
+3. **Cross-protocol leakage (`naive_concat_unmasked`)**: Concatenating protocols into `2048`-token rows without 4D block-diagonal masks or `position_ids` resets causes severe cross-protocol leakage — dropping `Qwen3-1.7B` `seq_arm` accuracy by **`-8.9 pp`** (`56.1% -> 47.2%`, `pam` `77.8% -> 52.8%`), `BioProBench PQA` to `41.7%`, and `wetlab_protocols` `Commercial` `order` Kendall $\tau$ to `0.056` (vs `0.222–0.500` with boundary masks).
+4. **Token-mean vs per-protocol equal-weight CE (`protocol_pack_tok_norm` vs `protocol_pack_seq_norm`)**: Equal-weight per-protocol reduction (`protocol_pack_seq_norm`) prevents long `ERR` repairs (`78` target tokens) from drowning `12`-token binary/MCQ completions — achieving the highest Iso-Epoch `CALiSol` accuracy (`56.7%` pooled, `57.1%` on `protocol_factors`), `Commercial` `order` Kendall $\tau$ (`0.500` on `0.6B`), `wetlab_protocols` `Commercial` accuracy (`38.9%`) and `BioProBench PQA` (`46.0%`), and higher `1.7B` `seq_arm` (`56.1%`) & zero-shot `LAB-Bench` (`27.6%` vs `26.2%`), while `protocol_pack_tok_norm` preserves stronger token-dense `ERR` step repair (`0.045–0.059` vs `0.000`) and `14–19%` higher `tok/s` (because `LigerFusedLinearCrossEntropyLoss(reduction='mean')` computes gradients in-forward without `reduction='none'` backward chunk recomputation).
 
 ## How to measure
 

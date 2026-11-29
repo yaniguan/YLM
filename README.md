@@ -167,6 +167,21 @@ Measured parameter counts, fp32 checkpoint sizes, and single-molecule CPU forwar
 | Option C (`channelwise`) | **684,960** (**18.8× smaller**) | **3.59 MB** | 28.93 | 84.75 | 280.15 | 688.71 |
 | Option C (`fully_connected`) | 12,881,568 | 50.12 MB | 39.71 | 97.89 | 273.40 | 603.42 |
 
+### All-protocols naive padding vs sequence packing GPU training study (`lab/protocol_packing_study.py`, 3 seeds)
+
+Measured across `90` GPU runs (`5` experiment blocks × `6` arms × `3` seeds `[0, 1, 2]`, `PyTorch 2.11.0+cu128`, `BF16` + LoRA `r=16`, `max_seq_len=1024`, `pack_seq_len=2048`) on UCLA Hoffman2 (`NVIDIA L40S` 48 GB and `NVIDIA A100-SXM4-40GB`) over protocol-disjoint `seq_arm`, `commercial_protocols_v1`, decontaminated `BioProBench` (`PQA`/`ORD`/`ERR`), `protocol_factors` (`calisol` + `items_own`), and strictly `eval_only` zero-shot `LAB-Bench` (full Iso-Epoch + Iso-Wall-Clock tables in [`lab/results/protocol_packing_vs_padding.md`](lab/results/protocol_packing_vs_padding.md) and [`docs/single_gpu_saturation.md`](docs/single_gpu_saturation.md)):
+
+| Pooled All-Protocols Arm (`NVIDIA L40S`, 3 seeds) | Pad waste | Real `tok/s` (`0.6B` / `1.7B`) | Peak VRAM (`0.6B` / `1.7B`) | `1.7B` Iso-Epoch `seq_arm` / `ORD` $\tau$ / `LAB-Bench` | `1.7B` Iso-Wall Epochs / `PQA` / `ORD` $\tau$ |
+|---|---:|---:|---:|---:|---:|
+| `naive_global_pad` (`max_seq_len=1024`) | 71.5% | 3,361 / 2,299 | 37.55 / 33.87 GB | 52.8% / 0.522 / 25.7% | 0.83 ep / 38.0% / 0.437 |
+| `naive_dynamic_pad` (random micro-batch) | 46.7% / 35.2% | 7,622 / 5,735 | 37.55 / 30.22 GB | 53.9% / 0.490 / 26.0% | 2.05 ep / 44.0% / 0.505 |
+| `length_bucketed_pad` (length-sorted) | 1.0% / 0.4% | 14,246 / 8,096 | 37.53 / 28.39 GB | 58.3% / 0.520 / 29.8% | 2.91 ep / 48.0% / 0.531 |
+| `naive_concat_unmasked` (no 4D mask / pos reset) | 3.8% / 3.7% | 11,417 / 7,017 | 19.67 / 28.56 GB | **47.2%** / 0.514 / 26.7% | 2.50 ep / 42.3% / 0.535 |
+| `protocol_pack_tok_norm` (`OBFD` + 4D mask + Liger) | **0.7%** | **10,150 / 6,498** | **12.33 / 21.36 GB** | 55.6% / **0.535** / 26.2% | 2.33 ep / 44.3% / **0.541** |
+| `protocol_pack_seq_norm` (`OBFD` + per-protocol CE) | **0.7%** | 8,244 / 5,599 | **12.33 / 21.36 GB** | **56.1%** / 0.531 / **27.6%** | 2.00 ep / 42.0% / 0.531 |
+
+OBFD protocol-boundary packing + Liger fused kernels cuts padding waste from `65.4%–83.6%` to `0.0%–1.7%`, lowers peak VRAM by `67.2%` (`37.55 -> 12.33 GB` on `0.6B`; `37.55 -> 6.81 GB` on `seq_arm` `A100-40GB`) and `36.9%` (`33.87 -> 21.36 GB` on `1.7B`), avoids `naive_concat_unmasked`'s `-8.9 pp` cross-protocol leakage drop on `1.7B` `seq_arm` (`56.1% -> 47.2%`), and under `protocol_pack_seq_norm` protects short binary/MCQ protocols (`56.7%` pooled / `57.1%` domain `CALiSol` accuracy, `27.6%` `1.7B` zero-shot `LAB-Bench`) from long-completion gradient dominance while `protocol_pack_tok_norm` retains stronger token-dense `ERR` step repair (`0.045–0.059` vs `0.000`).
+
 ## How it works
 
 ```mermaid
@@ -195,7 +210,7 @@ The repository is organized into two explicit tiers so the core equivariant lang
 
 ### Tier 2 — Standalone Verifiers & Domain Extensions
 - `lean/LabLean/`: Lean 4 formal verifier proving liquid-handling protocol safety and volume conservation (`0` `sorry`).
-- `labledger/` & `lab/`: SHA-256 hash-chained experiment ledger, dual-DB SQL verifier, commercial-safe protocol recipes (`recipes/`), measured `M1–M4` protocol-brain baselines, OCSR + WignerFlow paired context evaluation, `Qwen3-8B -> Qwen3-1.7B` `SFT -> DPO -> GRPO` distillation + 4-bit `NF4` edge benchmark ([`docs/lab_scale_plan.md`](docs/lab_scale_plan.md), [`lab/results/`](lab/results/)), and colocated single-GPU GRPO + sequence packing / Liger fused kernel profiling ([`docs/single_gpu_saturation.md`](docs/single_gpu_saturation.md)).
+- `labledger/` & `lab/`: SHA-256 hash-chained experiment ledger, dual-DB SQL verifier, commercial-safe protocol recipes (`recipes/`), measured `M1–M4` protocol-brain baselines, OCSR + WignerFlow paired context evaluation, `Qwen3-8B -> Qwen3-1.7B` `SFT -> DPO -> GRPO` distillation + 4-bit `NF4` edge benchmark ([`docs/lab_scale_plan.md`](docs/lab_scale_plan.md), [`lab/results/`](lab/results/)), colocated single-GPU GRPO + sequence packing / Liger fused kernel profiling ([`docs/single_gpu_saturation.md`](docs/single_gpu_saturation.md)), and the 90-run (`6` arms × `3` seeds) all-protocols naive padding vs protocol-boundary sequence packing GPU training study across `seq_arm`, `commercial_protocols_v1`, `BioProBench`, `protocol_factors`, and zero-shot `LAB-Bench` ([`lab/results/protocol_packing_vs_padding.md`](lab/results/protocol_packing_vs_padding.md), [`lab/results/protocol_packing_vs_padding.json`](lab/results/protocol_packing_vs_padding.json)).
 - `docs/notes/`: archived early design memos (`00_glossary.md`–`06_plan_12_weeks.md`, `HIGHLIGHTS.md`, `progress.md`, `waiting4gpu.md`).
 
 <a id="reproduce"></a>To reproduce against the **exact official v0 benchmark** (`84,757` questions, `584` unique strings; pinned SHA-256 digests in [`DATA_CARD.md`](DATA_CARD.md)), unpack `tensorqa_v0.tar.gz` from the [v0.1.0 release](https://github.com/yaniguan/YLM/releases/tag/v0.1.0) with `python scripts/06b_unpack_release.py --download` and verify with `python -m src.provenance --check-v0 data/tensorqa_v0.json`, then run `scripts/03_embed_text.py`, `scripts/04_train.py`, and `scripts/07_make_table.py`. For multi-seed Option A/B/C runs on the packaged v0 file (32 rotations), use `jobs/sweep_options_v0.sh` + `scripts/17_make_options_table.py` (or `colab/ylm_train.ipynb` with `YLM_MODE=options`); for multi-seed 3%/10%/30% data curves, use `jobs/sweep_fractions.sh` + `scripts/08_analyze.py` (or `YLM_MODE=fractions`). Rebuilding from `qm9.zip` via `scripts/01`–`02` produces a different question file and must not be compared directly to the v0 table above.
