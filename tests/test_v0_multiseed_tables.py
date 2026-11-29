@@ -157,10 +157,11 @@ def test_17_make_options_table_enforces_provenance_and_separates_b_variants(tmp_
 def test_07_make_table_handles_multiseed_fractions_and_ignores_b_c(tmp_path: Path):
     mod07 = _load_script("scripts/07_make_table.py", "make_table_07")
 
-    # Existing runs_slurm reproduces committed results.md
+    # Existing runs_slurm + committed results/fractions_v0 reproduces committed results.md
     baseline_md = tmp_path / "baseline_results.md"
     slurm_dir = REPO_ROOT / "results" / "cluster_logs" / "runs_slurm"
-    got_baseline = mod07.build_table([str(slurm_dir)], out_path=str(baseline_md))
+    frac_dir = REPO_ROOT / "results" / "fractions_v0"
+    got_baseline = mod07.build_table([str(slurm_dir), str(frac_dir)], out_path=str(baseline_md))
     expected_baseline = (REPO_ROOT / "results.md").read_text(encoding="utf-8").strip()
     assert got_baseline.strip() == expected_baseline
 
@@ -214,3 +215,19 @@ def test_ylm_train_notebook_syntax_and_v0_defaults():
     assert "17_make_options_table.py" in joined
     assert "os.environ.get('YLM_BRANCH', 'main')" in joined
     assert "'32' if FULL else '4'" in joined
+
+
+def test_committed_options_v0_and_fractions_v0_artifacts(tmp_path: Path):
+    mod17 = _load_script("scripts/17_make_options_table.py", "make_options_table_17_committed")
+    opt_dir = REPO_ROOT / "results" / "options_v0"
+    md_out = tmp_path / "check_options_v0.md"
+    json_out = tmp_path / "check_options_v0.json"
+    got_md, summary = mod17.build_options_table([str(opt_dir)], out_md=md_out, out_json=json_out, min_seeds=3)
+    expected_md = (opt_dir / "results_options_v0.md").read_text(encoding="utf-8").strip()
+    assert got_md.strip() == expected_md
+    assert [r["row_id"] for r in summary["rows"]] == ["A", "B", "B_attn_sup", "C", "C_channelwise"]
+    for row in summary["rows"]:
+        assert row["n_seeds"] == 3
+        assert row["seeds"] == [0, 1, 2]
+    frac_files = list((REPO_ROOT / "results" / "fractions_v0").glob("*/results.json"))
+    assert len(frac_files) == 27

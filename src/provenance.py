@@ -37,6 +37,12 @@ OFFICIAL_V0_MOLECULE_COUNT = 19843
 OFFICIAL_V0_QUESTIONS_CANONICAL_SHA256 = "e771153eb1de961de74dc82b7a4cae2001280fb7e8aa60bf05a62a430dcb6c34"
 # Exact file SHA-256 of `data/tensorqa_v0.json` produced by `scripts/06b_unpack_release.py`.
 OFFICIAL_V0_UNPACKED_JSON_SHA256 = "76cf64ea621b5c5e521caeb1bbc6511bfb4b0fac7a521e79d67f5249a73630d3"
+# Exact file SHA-256 of the original packaged `data/tensorqa_v0.json` prior to tarball re-indexing.
+OFFICIAL_V0_ORIGINAL_JSON_SHA256 = "67790c6d815c9f834a7bda76d64cfe0b765f76fdece793a280327cf8fb339951"
+OFFICIAL_V0_JSON_SHA256S = frozenset({
+    OFFICIAL_V0_UNPACKED_JSON_SHA256,
+    OFFICIAL_V0_ORIGINAL_JSON_SHA256,
+})
 
 
 def file_sha256(path: str | os.PathLike | None) -> str | None:

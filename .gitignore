@@ -2,6 +2,9 @@ data/*
 !/data/ood_templates_v1.json
 *.pt
 *.ckpt
+*.safetensors
+*.nsys-rep
+*.sqlite
 __pycache__/
 .ipynb_checkpoints/
 runs/

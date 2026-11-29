@@ -142,7 +142,8 @@ def test_shipped_config_dry_run(capsys):
     assert distill.main(["--config", str(CFG), "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "1. SFT" in out and "2. DPO" in out and "3. GRPO" in out
-    assert "metrics: not run yet" in out
+    assert "Qwen/Qwen3-8B" in out and "Qwen/Qwen3-1.7B" in out
+    assert "metrics:" in out
     assert "BioProBench" in out and "WARNING" in out   # non-commercial license is flagged
 
 

@@ -1,0 +1,305 @@
+{
+  "issue": "#66",
+  "milestone": "M3",
+  "date": "2026-11-28",
+  "git_commit": "63ecd71",
+  "device_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "teacher_model": "Qwen/Qwen3-8B",
+  "student_model": "Qwen/Qwen3-1.7B",
+  "liger_kernels": {
+    "applied": true,
+    "model_type": "qwen3",
+    "reason": "ok",
+    "ops": [
+      "RMSNorm",
+      "RoPE",
+      "SwiGLU"
+    ]
+  },
+  "lora": {
+    "r": 16,
+    "lora_alpha": 32
+  },
+  "teacher_filtering": {
+    "teacher_model": "Qwen/Qwen3-8B",
+    "total_clean_train_prompts": 360,
+    "n_samples_per_prompt": 3,
+    "sft_kept_total": 141,
+    "dpo_pairs_total": 141,
+    "by_task": {
+      "PQA": {
+        "prompts": 120,
+        "teacher_pass_prompts": 59,
+        "sft_kept": 59,
+        "dpo_natural_pairs": 3,
+        "dpo_total_pairs": 59
+      },
+      "ORD": {
+        "prompts": 120,
+        "teacher_pass_prompts": 26,
+        "sft_kept": 26,
+        "dpo_natural_pairs": 13,
+        "dpo_total_pairs": 26
+      },
+      "ERR": {
+        "prompts": 120,
+        "teacher_pass_prompts": 56,
+        "sft_kept": 56,
+        "dpo_natural_pairs": 10,
+        "dpo_total_pairs": 56
+      }
+    }
+  },
+  "training_dynamics": {
+    "sft_steps": 100,
+    "sft_loss_start": 0.7412374019622803,
+    "sft_loss_end": 0.006238007452338934,
+    "dpo_steps": 50,
+    "dpo_loss_start": 0.6933290958404541,
+    "dpo_loss_end": 0.512475848197937,
+    "dpo_mean_pref_acc": 0.9700000041723251,
+    "grpo_steps": 36,
+    "grpo_reward_start": 0.5181243055555557,
+    "grpo_reward_end": 0.4780743055555556
+  },
+  "private_val_progression": {
+    "base_student": {
+      "overall_reward": 0.20376822089947091,
+      "by_task_reward": {
+        "PQA": 0.30610624999999997,
+        "ORD": 0.10519841269841271,
+        "ERR": 0.2
+      }
+    },
+    "after_sft": {
+      "overall_reward": 0.4065306051587302,
+      "by_task_reward": {
+        "PQA": 0.37786562499999987,
+        "ORD": 0.29797619047619045,
+        "ERR": 0.54375
+      }
+    },
+    "after_dpo": {
+      "overall_reward": 0.3686332837301588,
+      "by_task_reward": {
+        "PQA": 0.350959375,
+        "ORD": 0.22369047619047625,
+        "ERR": 0.53125
+      }
+    },
+    "after_grpo": {
+      "overall_reward": 0.4114050595238095,
+      "by_task_reward": {
+        "PQA": 0.4031437499999998,
+        "ORD": 0.2935714285714285,
+        "ERR": 0.5375
+      }
+    }
+  },
+  "eval_comparison": {
+    "teacher": {
+      "labbench_overall": {
+        "mean": 0.0006747638326585695,
+        "std": 0.0006747638326585695
+      },
+      "bioprobench": {
+        "PQA_accuracy": {
+          "mean": 0.5425,
+          "std": 0.0025000000000000022
+        },
+        "ORD_exact": {
+          "mean": 0.205,
+          "std": 0.0
+        },
+        "ORD_kendall_tau": {
+          "mean": 0.42930303030302996,
+          "std": 0.0030995670995671576
+        },
+        "ERR_detect": {
+          "mean": 0.48,
+          "std": 0.0
+        },
+        "ERR_repair": {
+          "mean": 0.06943847522380572,
+          "std": 0.0044383539322937066
+        },
+        "ERR_reward": {
+          "mean": 0.27744453659547996,
+          "std": 0.0006382179141613264
+        }
+      },
+      "protocol_qa_overall": {
+        "mean": 0.18344519015659955,
+        "std": 0.0007457121551081303
+      }
+    },
+    "student_base": {
+      "labbench_overall": {
+        "mean": 0.006747638326585695,
+        "std": 0.0
+      },
+      "bioprobench": {
+        "PQA_accuracy": {
+          "mean": 0.415,
+          "std": 0.0
+        },
+        "ORD_exact": {
+          "mean": 0.015,
+          "std": 0.0
+        },
+        "ORD_kendall_tau": {
+          "mean": 0.06266305916305913,
+          "std": 0.0
+        },
+        "ERR_detect": {
+          "mean": 0.175,
+          "std": 0.0
+        },
+        "ERR_repair": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "ERR_reward": {
+          "mean": 0.1525,
+          "std": 0.0
+        }
+      },
+      "protocol_qa_overall": {
+        "mean": 0.09395973154362416,
+        "std": 0.0
+      }
+    },
+    "student_sft": {
+      "labbench_overall": {
+        "mean": 0.13360323886639677,
+        "std": 0.0
+      },
+      "bioprobench": {
+        "PQA_accuracy": {
+          "mean": 0.49,
+          "std": 0.0
+        },
+        "ORD_exact": {
+          "mean": 0.16,
+          "std": 0.0
+        },
+        "ORD_kendall_tau": {
+          "mean": 0.3081558441558443,
+          "std": 0.0
+        },
+        "ERR_detect": {
+          "mean": 0.3,
+          "std": 0.0
+        },
+        "ERR_repair": {
+          "mean": 0.013333333333333334,
+          "std": 0.0
+        },
+        "ERR_reward": {
+          "mean": 0.2625,
+          "std": 0.0
+        }
+      },
+      "protocol_qa_overall": {
+        "mean": 0.21551081282624907,
+        "std": 0.0
+      }
+    },
+    "student_dpo": {
+      "labbench_overall": {
+        "mean": 0.029689608636977057,
+        "std": 0.0
+      },
+      "bioprobench": {
+        "PQA_accuracy": {
+          "mean": 0.4,
+          "std": 0.0
+        },
+        "ORD_exact": {
+          "mean": 0.095,
+          "std": 0.0
+        },
+        "ORD_kendall_tau": {
+          "mean": 0.26895670995671006,
+          "std": 0.0
+        },
+        "ERR_detect": {
+          "mean": 0.325,
+          "std": 0.0
+        },
+        "ERR_repair": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "ERR_reward": {
+          "mean": 0.25375,
+          "std": 0.0
+        }
+      },
+      "protocol_qa_overall": {
+        "mean": 0.13870246085011187,
+        "std": 0.0
+      }
+    },
+    "student_grpo": {
+      "labbench_overall": {
+        "mean": 0.12078272604588394,
+        "std": 0.012820512820512824
+      },
+      "labbench_by_family": {
+        "ProtocolQA": {
+          "mean": 0.08796296296296297,
+          "std": 0.013888888888888888
+        },
+        "CloningScenarios": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "SeqQA": {
+          "mean": 0.13333333333333333,
+          "std": 0.013333333333333336
+        }
+      },
+      "bioprobench": {
+        "PQA_accuracy": {
+          "mean": 0.495,
+          "std": 0.0
+        },
+        "ORD_exact": {
+          "mean": 0.155,
+          "std": 0.0
+        },
+        "ORD_kendall_tau": {
+          "mean": 0.2882128427128428,
+          "std": 0.0021746031746031624
+        },
+        "ERR_detect": {
+          "mean": 0.2675,
+          "std": 0.0025000000000000022
+        },
+        "ERR_repair": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "ERR_reward": {
+          "mean": 0.254375,
+          "std": 0.0006250000000000144
+        }
+      },
+      "protocol_qa_overall": {
+        "mean": 0.20357941834451904,
+        "std": 0.0067114093959731586
+      }
+    }
+  },
+  "checkpoint_receipt": {
+    "merged_checkpoint_dir": "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/m3_distill/student_m3_merged",
+    "files": [
+      {
+        "name": "model.safetensors",
+        "bytes": 3441185608,
+        "sha256": "e0762ed2be24762a22a5d230d84f06e22e4082402cf4dcbf39c79eceece0e626"
+      }
+    ]
+  }
+}

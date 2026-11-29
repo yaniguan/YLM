@@ -1,6 +1,6 @@
 # Single-GPU saturation (one H200 or B200)
 
-Status: plan. Nothing here has been measured yet. All targets are TARGETS; all sizes are rough estimates.
+Status: measured on single GPU (`NVIDIA L40S` 48 GB on UCLA Hoffman2 `g19`, `2026-11-28`, base commit `63ecd71`) for colocated GRPO (`#69`) and sequence packing + Liger fused kernels (`#70`). H200/B200 columns remain design targets.
 
 Related: [lab_scale_plan.md](lab_scale_plan.md) (what we train), [lab_cost_setup.md](lab_cost_setup.md) (what it costs).
 
@@ -115,20 +115,43 @@ Reserve: we keep ~40 GB free for activations (training phase) or rollout KV cach
 - HBM bandwidth utilization = bytes moved / s / peak HBM BW. Decode is usually bandwidth-bound, so watch this, not MFU.
 - NVML "GPU util" only says a kernel was running. 100% util can still be low MFU. Track both.
 
-## 3. Target metrics (all TARGET, not measured)
+## 3. Target vs measured metrics
 
-| metric | how measured | TARGET |
-|---|---|---|
-| GPU util (NVML), steady state | `profile_gpu.py` / `nvidia-smi dmon` | > 90% |
-| MFU, LLM training (BF16) | 6·N·tokens/s / 989 (H200) or 2,250 (B200) TFLOPS | 35-50% |
-| MFU, equivariant GNN / flow | same idea, FLOPs counted per model | TBD after first profile |
-| Peak memory | `torch.cuda.max_memory_allocated` / HBM | 80-90% of HBM |
-| HBM BW util, rollout decode | bytes moved / s / 4.8 or 7.7 TB/s | > 60% |
-| Rollout tokens/s | engine logs | TBD baseline; then >= 2x the untuned baseline |
-| Idle gaps in nsys timeline | gap time / step time | < 5% |
-| Wake + weight sync per GRPO step | NVTX range | < 10% of step time |
+Measured on UCLA Hoffman2 node `g19` (`1x NVIDIA L40S`, `47.67 GB` GDDR6, `0.864 TB/s` peak memory bandwidth, `362.05 TFLOPS` dense BF16 Tensor Core peak, `PyTorch 2.11.0+cu128`, `2026-11-28`, base git hash `63ecd71`) using `scripts/profile_gpu.py --workload lab.profile_colocated_grpo:make_workload --nvtx --peak-tflops 362.05` on `Qwen/Qwen3-1.7B` (`LoRA r=16`, Liger `RMSNorm`/`RoPE`/`SwiGLU`, `4` prompts x `group_size=4` = `16` rollouts/step, `max_new_tokens=64`, live `labbench-posttrain/bioenvs` `PQA+ORD` checkers; summary in [`lab/results/m4_69_colocated_grpo_profile.json`](../lab/results/m4_69_colocated_grpo_profile.json)):
 
-No result rows yet. Fill a results table only from real `profile_gpu.py` / `nsys` runs, with GPU, date and git hash.
+| metric | how measured | TARGET (H200 / B200) | Measured (`NVIDIA L40S` 48 GB, `Qwen3-1.7B` colocated GRPO, `2026-11-28`, `63ecd71`) |
+|---|---|---|---|
+| GPU util (NVML), steady state | `profile_gpu.py` / `nvidia-smi dmon` | > 90% | **100.0% mean / 100% max** (`81.6%` NVML mem controller util) |
+| MFU, LLM training (BF16) | 6·N·tokens/s / dense BF16 peak TFLOPS | 35-50% | **4.69% end-to-end step** (`16.97 / 362.05 TFLOPS`; `11.20%` on packed `DPO`, `8.83%` on packed `GRPO` train-only; end-to-end step is `68.4%` HF decode) |
+| MFU, equivariant GNN / flow | same idea, FLOPs counted per model | TBD after first profile | tracked separately in `scripts/66_scaling_benchmark.py` / `WignerFlow` |
+| Peak memory | `torch.cuda.max_memory_allocated` / HBM | 80-90% of HBM | **32.92 GB / 47.67 GB (69.1%)** (`sleep()` frees KV reservation before `fwd/bwd`) |
+| HBM BW util, rollout decode | bytes moved / s / peak HBM BW | > 60% | **9.05%** (`0.078 / 0.864 TB/s` under eager HF `model.generate` at `batch=16`; motivates vLLM/SGLang CUDA graphs) |
+| Rollout tokens/s | engine logs | TBD baseline; then >= 2x the untuned baseline | **359.9 decode tok/s** (`976.6` total step tok/s across `4.161 s/step`) |
+| Idle / host gaps between stages | gap time / step time (`CUDA Event` / `nsys`) | < 5% | **0.03%** (`1.11 ms` unattributed host gap out of `4,161.25 ms`; `nsys` CUPTI counter attach returned `rc=1` on unprivileged Slurm node) |
+| Wake + weight sync per GRPO step | NVTX range (`wake` + `weight sync`) | < 10% of step time | **0.24%** (`4.28 ms` wake + `5.58 ms` in-GPU `69.7 MB` LoRA sync = `9.87 ms / 4,161.25 ms`) |
+
+### NVTX per-stage breakdown (`#69`, `Qwen/Qwen3-1.7B` colocated GRPO on `NVIDIA L40S`)
+
+| NVTX stage | Mean CUDA time (ms) | Share of GRPO step | Notes |
+|---|---:|---:|---|
+| `wake` | 4.28 | 0.10% | Allocate contiguous paged/batched rollout KV workspace & switch policy to `eval()` |
+| `rollout` | 2,845.46 | 68.40% | Left-padded `16`-sequence (`4x4`) KV-cached rollout generation (`359.9` decode tok/s; dominant bottleneck) |
+| `rewards` | 0.75 | 0.02% | Live `labbench-posttrain` `bioenvs` (`PQA` + `ORD`) scoring + `sleep()` KV-cache release |
+| `fwd/bwd` | 1,297.24 | 31.19% | Sequence-packed + Liger-fused policy forward, LoRA-toggled reference KL (`k3`), clipped GRPO backward |
+| `optimizer` | 6.07 | 0.15% | Gradient norm clip + `AdamW.step()` |
+| `weight sync` | 5.58 | 0.13% | Non-blocking in-GPU LoRA delta `copy_` (`69.73 MB`, zero disk I/O) |
+
+### Sequence packing + Liger fused kernels before/after (`#70`, `Qwen/Qwen3-0.6B` BF16 on `NVIDIA L40S`)
+
+Implemented in [`src/tasks/packing.py`](../src/tasks/packing.py) (first-fit-decreasing concatenation, per-segment reset `position_ids`, 4D block-diagonal causal mask with zero cross-sample leakage verified in `tests/test_packing_liger_and_colocated_grpo.py`) and [`src/tasks/liger_kernels.py`](../src/tasks/liger_kernels.py) (`RMSNorm`, `RoPE`, `SwiGLU`, and `LigerFusedLinearCrossEntropyLoss`, with clean pure-PyTorch CPU fallback). Over a 20-step BF16 training check from identical initial weights ([`lab/results/m4_70_packing_liger_profile.json`](../lab/results/m4_70_packing_liger_profile.json)), packing cuts allocated tokens by **49.8%** (`3,896 -> 1,956` for `1,217` active tokens) and the fused + packed loss trajectory matches unfused BF16 to **`0.00080` mean `|Δloss|`** (`0.00129` at step 0; `4.0719 -> 6.57e-5` unfused vs `4.0706 -> 6.40e-5` packed+Liger):
+
+| Stage (`Qwen/Qwen3-0.6B`, full-param BF16, `L40S`) | Unpacked + unfused `tokens/s` | Packed + Liger `tokens/s` | Throughput speedup | Unpacked peak VRAM | Packed + Liger peak VRAM | VRAM saved |
+|---|---:|---:|---:|---:|---:|---:|
+| `SFT` (`n=8`, `max_len=512`, fused linear CE) | 4,891.8 | 3,530.6 | 0.72x (chunked CE) | 19.11 GB | **6.76 GB** | **-12.34 GB (-64.6%)** |
+| `DPO` (`4` pairs = `8` seqs, `max_len=512`) | 5,140.2 | **8,501.5** | **1.65x** | 20.30 GB | **10.75 GB** | **-9.55 GB (-47.0%)** |
+| `GRPO` (`8` rollouts, policy + ref scoring) | 3,928.4 | **6,706.0** | **1.71x** | 25.03 GB | **9.98 GB** | **-15.05 GB (-60.1%)** |
+
+Note on `SFT`: at constant small micro-batch (`8` samples), `LigerFusedLinearCrossEntropyLoss` recomputes `lm_head` projections in chunks during backward (`0.72x` single-batch step speed) so the `151,936`-vocab FP32 logits tensor is never materialized — cutting peak VRAM by **64.6%** (`19.11 -> 6.76 GB`) and enabling `2x` larger micro-batches (`n=16, max_len=1024`) where unpacked `SFT` fails with `CUDA out of memory` (`> 44.4 GiB`) on `L40S`.
 
 ## How to measure
 

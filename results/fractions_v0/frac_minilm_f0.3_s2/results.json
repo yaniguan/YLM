@@ -1,0 +1,81 @@
+{
+  "args": {
+    "text": "minilm",
+    "model": "ylm",
+    "b_score_mode": "legacy",
+    "c_tp_mode": "fully_connected",
+    "routing_audit": false,
+    "option": "A",
+    "legacy_odd_scalars": false,
+    "tiny": false,
+    "eval_reflections": false,
+    "eval_batch_size": 512,
+    "augment": false,
+    "attn_sup": 0.0,
+    "name": "frac_minilm_f0.3_s2",
+    "n_cross_layers": 1,
+    "epochs": 150,
+    "batch_size": 128,
+    "lr": 0.001,
+    "train_fraction": 0.3,
+    "eval_rotations": 32,
+    "max_steps": 0,
+    "seed": 2,
+    "device": null,
+    "test_limit": 0,
+    "resume": true,
+    "output_dir": "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/work_assist_3391397/fractions_v0/frac_minilm_f0.3_s2"
+  },
+  "scale": [
+    0.8215797543525696,
+    0.06010778248310089
+  ],
+  "test": {
+    "dipole": {
+      "mae": 0.09106591384960651,
+      "cosine": 0.9759351285997485,
+      "eq_err_mean": 1.7313131216770969e-06,
+      "eq_err_max": 7.935478060971946e-05
+    },
+    "force": {
+      "mae": 0.007377285197822468,
+      "cosine": 0.9460214809628208,
+      "eq_err_mean": 2.9348067429995835e-06,
+      "eq_err_max": 0.00022103358060121536,
+      "atom_acc": 0.9233863914640545
+    }
+  },
+  "test_heldout": {
+    "dipole": {
+      "mae": 0.2832650933935445,
+      "cosine": 0.800805002901294,
+      "eq_err_mean": 2.2430086213960453e-06,
+      "eq_err_max": 0.0001363274350296706
+    },
+    "force": {
+      "mae": 0.009830042142495611,
+      "cosine": 0.9218941200026655,
+      "eq_err_mean": 2.9644126292975927e-06,
+      "eq_err_max": 0.00025669249589554965,
+      "atom_acc": 0.8950498513206228
+    }
+  },
+  "provenance": {
+    "questions_path": "data/tensorqa_v0.json",
+    "questions_sha256": "67790c6d815c9f834a7bda76d64cfe0b765f76fdece793a280327cf8fb339951",
+    "text_cache_path": "data/text_minilm.pt",
+    "text_cache_sha256": "50902a609ac5c75a21684a795aac7feca833f3b38186ff19355a27b0843b5e43",
+    "split_counts": {
+      "train": 18485,
+      "val": 7732,
+      "test": 7703,
+      "test_heldout": 7703
+    },
+    "eval_rotations": 32,
+    "eval_reflections": false,
+    "eval_seed": 0,
+    "git_commit": "63ecd71137ea62210602e3d485a689cb7da66f68",
+    "torch_version": "2.11.0+cu128",
+    "e3nn_version": "0.5.9"
+  }
+}

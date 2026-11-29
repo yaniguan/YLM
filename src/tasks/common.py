@@ -121,15 +121,54 @@ def collate(examples, tok, max_len: int, loss_kinds=None, add_eos: bool = True, 
 
 def batch_tokens(batch: dict, model: YLMCausalLM) -> int:
     """Tokens processed by the LM, including soft prefix tokens."""
-    n = int(batch["attention_mask"].sum())
+    if "active_tokens" in batch:
+        n = int(batch["active_tokens"])
+    else:
+        n = int(batch["attention_mask"].sum())
     if model.mode == "prefix" and batch.get("geom") is not None:
         n += int(batch["geom"]["atom_mask"].sum())
     return n
 
 
 def model_inputs(batch: dict) -> dict:
-    return dict(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], labels=batch["labels"],
-                geom=batch["geom"])
+    out = dict(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], labels=batch["labels"],
+               geom=batch["geom"])
+    if "position_ids" in batch and batch["position_ids"] is not None:
+        out["position_ids"] = batch["position_ids"]
+    return out
+
+
+def collate_packed(examples, tok, max_len: int, loss_kinds=None, add_eos: bool = True,
+                   max_packed_tokens: Optional[int] = None, device=None, mask_dtype=torch.float32) -> dict:
+    """Pack text-mode `Example`s into concatenated rows with reset `position_ids` and 4D block-causal mask."""
+    from src.tasks.packing import pack_token_sequences
+
+    enc = [encode_example(tok, ex, max_len, add_eos) for ex in examples]
+    allowed = None if loss_kinds is None else {KIND_ID[k] for k in loss_kinds}
+    seqs = []
+    for ids, ks, _ in enc:
+        if allowed is None:
+            cm = [1.0] * len(ids)
+        else:
+            cm = [1.0 if k in allowed else 0.0 for k in ks]
+        seqs.append({"input_ids": ids, "completion_mask": cm})
+    packed = pack_token_sequences(
+        seqs,
+        max_tokens=max(max_len, int(max_packed_tokens or (4 * max_len))),
+        pad_token_id=int(tok.pad_id),
+        mask_dtype=mask_dtype,
+        device=device,
+    )
+    return {
+        "input_ids": packed["input_ids"],
+        "attention_mask": packed["attention_mask_4d"],
+        "labels": packed["labels"],
+        "position_ids": packed["position_ids"],
+        "segment_ids": packed["segment_ids"],
+        "geom": None,
+        "active_tokens": packed["active_tokens"],
+        "n_samples": packed["n_samples"],
+    }
 
 
 _NUM_RE = re.compile(r"\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)")
@@ -350,7 +389,8 @@ def train_lm(model: YLMCausalLM, examples: list, tok, *, out_dir: str, tokens_bu
              lr: float, max_len: int, loss_kinds=None, seed: int = 0, device="cpu", ckpt_every: int = 0,
              resume: bool = False, profiler=None, log=print, schedule_tokens: Optional[int] = None,
              stop_after_steps: Optional[int] = None, weight_decay: float = 0.01, grad_clip: float = 1.0,
-             amp_dtype=None, log_every: int = 20) -> dict:
+             amp_dtype=None, log_every: int = 20, pack_sequences: bool = False,
+             max_packed_tokens: Optional[int] = None, use_liger: bool = False) -> dict:
     """Train until tokens_budget LM tokens have been processed (prefix tokens included).
 
     The learning-rate schedule depends only on tokens seen / schedule_tokens (default tokens_budget), so a
@@ -378,6 +418,9 @@ def train_lm(model: YLMCausalLM, examples: list, tok, *, out_dir: str, tokens_bu
     t_start = time.time() - state["wall"]
     steps_this_session = 0
     model.train()
+    if use_liger:
+        from src.tasks.liger_kernels import apply_liger_kernels
+        apply_liger_kernels(model.lm)
     dtype = next(model.parameters()).dtype
     dev_type = torch.device(device).type
     losses = []
@@ -390,14 +433,21 @@ def train_lm(model: YLMCausalLM, examples: list, tok, *, out_dir: str, tokens_bu
             order = epoch_order(n, seed, state["epoch"])
         idx = order[state["pos"]: state["pos"] + batch_size]
         with profiler.phase("data"):
-            batch = collate([examples[i] for i in idx], tok, max_len, loss_kinds, need_geom=model.needs_geometry,
-                            device=device, dtype=dtype)
-            if loss_kinds and not bool((batch["labels"][:, 1:] != -100).any(1).all()):
-                raise ValueError("Some supervised answers were truncated; increase max_len")
-            batch = fit_token_budget(batch, model, tokens_budget - state["tokens"])
+            if pack_sequences and not model.needs_geometry:
+                batch = collate_packed([examples[i] for i in idx], tok, max_len, loss_kinds,
+                                       max_packed_tokens=max_packed_tokens, device=device, mask_dtype=dtype)
+                used_samples = int(batch["n_samples"])
+            else:
+                batch = collate([examples[i] for i in idx], tok, max_len, loss_kinds, need_geom=model.needs_geometry,
+                                device=device, dtype=dtype)
+                if loss_kinds and not bool((batch["labels"][:, 1:] != -100).any(1).all()):
+                    raise ValueError("Some supervised answers were truncated; increase max_len")
+                batch = fit_token_budget(batch, model, tokens_budget - state["tokens"])
+                if batch is None:
+                    break
+                used_samples = batch["input_ids"].shape[0]
         if batch is None:
             break
-        used_samples = batch["input_ids"].shape[0]
         if not bool((batch["labels"][:, 1:] != -100).any()):
             # A truncated answer-only batch has no trainable answer. Do not train on prompts.
             break
@@ -417,7 +467,7 @@ def train_lm(model: YLMCausalLM, examples: list, tok, *, out_dir: str, tokens_bu
         state["tokens"] += n_tok
         state["pos"] += used_samples
         steps_this_session += 1
-        losses.append(float(loss))
+        losses.append(float(loss.detach()))
         profiler.step_done(n_tok, used_samples)
         if state["step"] % log_every == 0:
             rec = {"step": state["step"], "tokens": state["tokens"], "loss": float(np.mean(losses)),

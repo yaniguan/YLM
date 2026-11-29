@@ -1,0 +1,54 @@
+{
+  "ngram_size": 13,
+  "bioprobench_clean_splits": {
+    "PQA": {
+      "n_raw_train": 500,
+      "n_clean_train": 398,
+      "n_clean_val": 101,
+      "protocol_overlap_train_val": 0,
+      "protocol_overlap_train_test": 0,
+      "protocol_overlap_val_test": 0
+    },
+    "ORD": {
+      "n_raw_train": 500,
+      "n_clean_train": 398,
+      "n_clean_val": 95,
+      "protocol_overlap_train_val": 0,
+      "protocol_overlap_train_test": 0,
+      "protocol_overlap_val_test": 0
+    },
+    "ERR": {
+      "n_raw_train": 500,
+      "n_clean_train": 412,
+      "n_clean_val": 87,
+      "protocol_overlap_train_val": 0,
+      "protocol_overlap_train_test": 0,
+      "protocol_overlap_val_test": 0
+    },
+    "GEN": {
+      "n_raw_train": 500,
+      "n_clean_train": 402,
+      "n_clean_val": 97,
+      "protocol_overlap_train_val": 0,
+      "protocol_overlap_train_test": 0,
+      "protocol_overlap_val_test": 0
+    }
+  },
+  "distill_files_audit": {
+    "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/m3_distill/sft_teacher_filtered.jsonl": {
+      "n_rows": 141,
+      "vs_bioprobench_test_count": 0,
+      "vs_bioprobench_test_ids": [],
+      "vs_labbench_count": 0,
+      "vs_labbench_ids": []
+    },
+    "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/m3_distill/dpo_same_prompt_pairs.jsonl": {
+      "n_rows": 141,
+      "vs_bioprobench_test_count": 0,
+      "vs_bioprobench_test_ids": [],
+      "vs_labbench_count": 0,
+      "vs_labbench_ids": []
+    }
+  },
+  "private_val_size": 120
+}

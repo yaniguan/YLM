@@ -1,0 +1,28 @@
+{
+  "args": {
+    "model": "scalar",
+    "name": "quadsca_s1",
+    "epochs": 60,
+    "batch_size": 64,
+    "lr": 0.001,
+    "augment": true,
+    "eval_rotations": 8,
+    "max_steps": 0,
+    "test_limit": 0,
+    "seed": 1,
+    "device": null
+  },
+  "scale": 4.130239486694336,
+  "test": {
+    "mae": 3.2641888582997733,
+    "cosine": -0.00490513663161215,
+    "rel_rmse": 1.000153509425313,
+    "eq_err_mean": 1.5633619739941629
+  },
+  "test_heldout": {
+    "mae": 3.2641888557420216,
+    "cosine": -0.004905141574185438,
+    "rel_rmse": 1.0001535115765847,
+    "eq_err_mean": 1.5633619979433173
+  }
+}

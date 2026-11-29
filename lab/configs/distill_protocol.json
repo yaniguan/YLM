@@ -1,12 +1,15 @@
 {
   "name": "protocol_brain_v0",
-  "status": "plan only; nothing run yet",
+  "status": "measured on Hoffman2 GPU (SFT -> DPO -> GRPO -> 4-bit NF4; see lab/results/m3/summary.json)",
   "teacher": {
-    "model": "TBD (large open-weight reasoning model)",
+    "model": "Qwen/Qwen3-8B",
+    "license": "Apache-2.0",
     "use": "write step-by-step answers for protocol tasks; keep only answers that pass the checkers"
   },
   "student": {
-    "model": "TBD",
+    "model": "Qwen/Qwen3-1.7B",
+    "params_b": 1.7,
+    "license": "Apache-2.0",
     "max_params_b": 8,
     "min_params_b": 1,
     "molecule_adapter": "src/ylm_lm.py IrrepsAdapter (optional, for questions with 3D structures)"
@@ -21,15 +24,25 @@
      "use": "eval_only", "license": "TBD (check repo before use)"}
   ],
   "stages": [
-    {"name": "distill_sft", "method": "sft", "source": "teacher answers that pass checkers"},
+    {"name": "distill_sft", "method": "sft", "source": "Qwen/Qwen3-8B answers on clean BioProBench train that pass bioenvs checkers"},
     {"name": "prefs", "method": "dpo", "source": "checker-pass vs checker-fail answers on the same prompt"},
-    {"name": "rl", "method": "grpo", "source": "BioProBench checker rewards (labbench-posttrain bioenvs/)"}
+    {"name": "rl", "method": "grpo", "source": "BioProBench checker rewards (labbench-posttrain bioenvs/) with KL anchor to SFT"}
   ],
-  "quantize": {"bits": 4, "targets": ["jetson_orin_class", "single_24gb_gpu"]},
+  "quantize": {
+    "bits": 4,
+    "method": "bitsandbytes_nf4_double_quant",
+    "targets": ["jetson_orin_class", "single_24gb_gpu"]
+  },
   "eval": {
     "harness": "github.com/yaniguan/labbench-posttrain (labeval/)",
     "local_stub": "lab/protocol_qa.py",
-    "compare": ["teacher", "student_fp16", "student_4bit"]
+    "compare": ["teacher", "student_fp16", "student_4bit"],
+    "results": {
+      "m1_baselines": "lab/results/m1/summary.json",
+      "m2_paired_context": "lab/results/m2/paired_summary.json",
+      "m3_distill": "lab/results/m3/summary.json",
+      "m4_quantize_4bit": "lab/results/m4/quantize_4bit_summary.json"
+    }
   },
-  "compute": {"train": "rented A100/H100 bursts with checkpointing", "cost_doc": "docs/lab_cost_setup.md"}
+  "compute": {"train": "Hoffman2 GPU (NVIDIA RTX PRO 6000 Blackwell / L40S)", "cost_doc": "docs/lab_cost_setup.md"}
 }

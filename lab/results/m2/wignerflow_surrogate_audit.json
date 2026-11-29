@@ -1,0 +1,345 @@
+[
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "C=O",
+    "smiles": "C=O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CC(=O)O",
+    "smiles": "CC(=O)O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CC(=O)[O-].[Na+]",
+    "smiles": "CC(=O)[O-].[Na+]",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CC(C)=O",
+    "smiles": "CC(C)=O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CC(C)O",
+    "smiles": "CC(C)O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CC(C)S[C@@H]1O[C@H](CO)[C@H](O)[C@H](O)[C@H]1O",
+    "smiles": "CC(C)S[C@@H]1O[C@H](CO)[C@H](O)[C@H](O)[C@H]1O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CCCCCCCCCCCCOS(=O)(=O)[O-].[Na+]",
+    "smiles": "CCCCCCCCCCCCOS(=O)(=O)[O-].[Na+]",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CCO",
+    "smiles": "CCO",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CO",
+    "smiles": "CO",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "CS(C)=O",
+    "smiles": "CS(C)=O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "ClC(Cl)Cl",
+    "smiles": "ClC(Cl)Cl",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "NC(CO)(CO)CO",
+    "smiles": "NC(CO)(CO)CO",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "NC(N)=O",
+    "smiles": "NC(N)=O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "O=C(O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O",
+    "smiles": "O=C(O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "OCC(O)CO",
+    "smiles": "OCC(O)CO",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "OCCS",
+    "smiles": "OCCS",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "OC[C@H](O)[C@H](O)CS",
+    "smiles": "OC[C@H](O)[C@H](O)CS",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "OC[C@H]1O[C@@](CO)(O[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@@H]1O",
+    "smiles": "OC[C@H]1O[C@@](CO)(O[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@@H]1O",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "unsupported",
+    "system": "Oc1ccccc1",
+    "smiles": "Oc1ccccc1",
+    "supported": [
+      "argon"
+    ],
+    "supported_smiles": [
+      "[18Ar]",
+      "[36Ar]",
+      "[40Ar]",
+      "[Ar]"
+    ],
+    "reason": "no trained checkpoint for this SMILES"
+  },
+  {
+    "schema": "wignerflow.surrogate_report/v1",
+    "status": "ok",
+    "system": "argon",
+    "checkpoint": "checkpoints/argon_flow_v0.pt",
+    "attention_version": "v0",
+    "checkpoint_present": true,
+    "n_atoms": 256,
+    "n_steps": 20,
+    "sampling_steps": 10,
+    "seed": 0,
+    "device": "cuda",
+    "stride_fs": 50.0,
+    "simulated_ps": 1.0,
+    "smiles": "[Ar]",
+    "train_step": 10000,
+    "batch_size": 1,
+    "crashed_at_step": null,
+    "crash_reason": null,
+    "frames_used": 20,
+    "wall_s": 1.7612369791604578,
+    "T_ref_K": 94.90594155226378,
+    "t_min_K": 31.635313850754596,
+    "t_max_K": 284.7178246567913,
+    "T_model_mean_K": 97.72844348485737,
+    "T_rel_err": 0.029739991895441627,
+    "min_pair_distance_A": 3.10769013657975,
+    "gate_verdict": {
+      "no_crash": true,
+      "temperature_ok": true,
+      "sterics_ok": true,
+      "passed": true
+    },
+    "caveats": [
+      "model-only rollout: no thermostat, no force field",
+      "trained on LJ argon only; not valid for other molecules",
+      "short rollouts say little about long-time stability (see docs/STABILITY.md)"
+    ]
+  }
+]

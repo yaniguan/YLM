@@ -1,0 +1,35 @@
+{
+  "name": "m1_protocol_baselines_v1",
+  "description": "M1 open-weight candidate teachers and 1-8B small students evaluated on LAB-Bench (ProtocolQA, CloningScenarios, SeqQA) and BioProBench test (PQA, ORD, ERR).",
+  "teachers": [
+    {"id": "Qwen/Qwen3-8B", "slug": "qwen3_8b", "params_b": 8.2, "license": "Apache-2.0"},
+    {"id": "Qwen/Qwen2.5-7B-Instruct", "slug": "qwen2p5_7b_inst", "params_b": 7.6, "license": "Apache-2.0"},
+    {"id": "Qwen/Qwen3-4B", "slug": "qwen3_4b", "params_b": 4.0, "license": "Apache-2.0"}
+  ],
+  "students": [
+    {"id": "Qwen/Qwen3-1.7B", "slug": "qwen3_1p7b", "params_b": 1.7, "license": "Apache-2.0"},
+    {"id": "Qwen/Qwen2.5-1.5B-Instruct", "slug": "qwen2p5_1p5b_inst", "params_b": 1.5, "license": "Apache-2.0"},
+    {"id": "Qwen/Qwen3-0.6B", "slug": "qwen3_0p6b", "params_b": 0.6, "license": "Apache-2.0"}
+  ],
+  "seeds": [0, 1],
+  "labbench": {
+    "families": ["ProtocolQA", "CloningScenarios", "SeqQA"],
+    "limit_per_subset": null,
+    "license": "CC-BY-SA-4.0",
+    "use": "eval_only"
+  },
+  "bioprobench": {
+    "tasks": ["PQA", "ORD", "ERR"],
+    "split": "test",
+    "items_per_task": 200,
+    "selection_seed": 0,
+    "license": "CC-BY-NC-4.0"
+  },
+  "decoding": {
+    "max_new_tokens": 192,
+    "batch_size": 48,
+    "temperature_seed0": 0.0,
+    "temperature_other_seeds": 0.2,
+    "enable_thinking": false
+  }
+}

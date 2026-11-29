@@ -1,0 +1,48 @@
+device cuda | train questions 61619 | scale [0.8147165179252625, 0.06038869917392731]
+parameters 13137857
+resumed epoch 18 step 8676
+epoch 18 loss 0.0298 | val dipole mae 0.1019 cos 0.975 | force mae 0.00724 cos 0.956 atom_acc 0.927 | 111s
+epoch 19 loss 0.0289 | val dipole mae 0.1087 cos 0.974 | force mae 0.00676 cos 0.961 atom_acc 0.927 | 171s
+epoch 20 loss 0.0324 | val dipole mae 0.0981 cos 0.976 | force mae 0.01023 cos 0.906 atom_acc 0.877 | 230s
+epoch 21 loss 0.0317 | val dipole mae 0.0931 cos 0.978 | force mae 0.00658 cos 0.963 atom_acc 0.925 | 290s
+epoch 22 loss 0.0220 | val dipole mae 0.0964 cos 0.978 | force mae 0.00664 cos 0.964 atom_acc 0.926 | 349s
+epoch 23 loss 0.0209 | val dipole mae 0.1056 cos 0.977 | force mae 0.00616 cos 0.969 atom_acc 0.927 | 408s
+epoch 24 loss 0.0199 | val dipole mae 0.0879 cos 0.980 | force mae 0.00616 cos 0.967 atom_acc 0.926 | 467s
+epoch 25 loss 0.0196 | val dipole mae 0.0974 cos 0.978 | force mae 0.00587 cos 0.970 atom_acc 0.926 | 526s
+epoch 26 loss 0.0180 | val dipole mae 0.0933 cos 0.980 | force mae 0.00604 cos 0.969 atom_acc 0.927 | 585s
+epoch 27 loss 0.0177 | val dipole mae 0.0844 cos 0.981 | force mae 0.00580 cos 0.972 atom_acc 0.927 | 646s
+epoch 28 loss 0.0210 | val dipole mae 0.1049 cos 0.972 | force mae 0.00991 cos 0.937 atom_acc 0.918 | 709s
+epoch 29 loss 0.0333 | val dipole mae 0.1124 cos 0.977 | force mae 0.00640 cos 0.966 atom_acc 0.924 | 767s
+epoch 30 loss 0.0176 | val dipole mae 0.0823 cos 0.982 | force mae 0.00588 cos 0.971 atom_acc 0.928 | 811s
+epoch 31 loss 0.0155 | val dipole mae 0.0836 cos 0.982 | force mae 0.00554 cos 0.972 atom_acc 0.928 | 866s
+epoch 32 loss 0.0148 | val dipole mae 0.0835 cos 0.981 | force mae 0.00549 cos 0.974 atom_acc 0.928 | 929s
+epoch 33 loss 0.0142 | val dipole mae 0.0886 cos 0.979 | force mae 0.00555 cos 0.973 atom_acc 0.928 | 991s
+epoch 34 loss 0.0140 | val dipole mae 0.0800 cos 0.983 | force mae 0.00552 cos 0.973 atom_acc 0.928 | 1054s
+epoch 35 loss 0.0135 | val dipole mae 0.0839 cos 0.981 | force mae 0.00538 cos 0.974 atom_acc 0.928 | 1116s
+epoch 36 loss 0.0129 | val dipole mae 0.0803 cos 0.983 | force mae 0.00537 cos 0.974 atom_acc 0.928 | 1178s
+epoch 37 loss 0.0127 | val dipole mae 0.0784 cos 0.984 | force mae 0.00522 cos 0.975 atom_acc 0.928 | 1243s
+epoch 38 loss 0.0122 | val dipole mae 0.0815 cos 0.983 | force mae 0.00516 cos 0.976 atom_acc 0.929 | 1306s
+epoch 39 loss 0.0117 | val dipole mae 0.0826 cos 0.982 | force mae 0.00522 cos 0.975 atom_acc 0.928 | 1369s
+epoch 40 loss 0.0114 | val dipole mae 0.0821 cos 0.984 | force mae 0.00514 cos 0.976 atom_acc 0.928 | 1433s
+epoch 41 loss 0.0111 | val dipole mae 0.0772 cos 0.984 | force mae 0.00514 cos 0.976 atom_acc 0.928 | 1498s
+epoch 42 loss 0.0107 | val dipole mae 0.0762 cos 0.984 | force mae 0.00505 cos 0.977 atom_acc 0.928 | 1562s
+epoch 43 loss 0.0104 | val dipole mae 0.0764 cos 0.985 | force mae 0.00502 cos 0.977 atom_acc 0.928 | 1626s
+epoch 44 loss 0.0101 | val dipole mae 0.0768 cos 0.984 | force mae 0.00497 cos 0.977 atom_acc 0.928 | 1690s
+epoch 45 loss 0.0099 | val dipole mae 0.0750 cos 0.985 | force mae 0.00495 cos 0.977 atom_acc 0.928 | 1754s
+epoch 46 loss 0.0096 | val dipole mae 0.0769 cos 0.984 | force mae 0.00493 cos 0.977 atom_acc 0.928 | 1818s
+epoch 47 loss 0.0094 | val dipole mae 0.0748 cos 0.985 | force mae 0.00493 cos 0.977 atom_acc 0.928 | 1883s
+epoch 48 loss 0.0092 | val dipole mae 0.0747 cos 0.984 | force mae 0.00490 cos 0.978 atom_acc 0.928 | 1946s
+epoch 49 loss 0.0090 | val dipole mae 0.0754 cos 0.985 | force mae 0.00489 cos 0.977 atom_acc 0.928 | 2010s
+epoch 50 loss 0.0088 | val dipole mae 0.0743 cos 0.985 | force mae 0.00485 cos 0.978 atom_acc 0.928 | 2074s
+epoch 51 loss 0.0087 | val dipole mae 0.0753 cos 0.985 | force mae 0.00486 cos 0.978 atom_acc 0.928 | 2136s
+epoch 52 loss 0.0086 | val dipole mae 0.0741 cos 0.985 | force mae 0.00485 cos 0.978 atom_acc 0.928 | 2199s
+epoch 53 loss 0.0084 | val dipole mae 0.0741 cos 0.986 | force mae 0.00484 cos 0.978 atom_acc 0.928 | 2262s
+epoch 54 loss 0.0084 | val dipole mae 0.0738 cos 0.985 | force mae 0.00483 cos 0.978 atom_acc 0.928 | 2325s
+epoch 55 loss 0.0083 | val dipole mae 0.0738 cos 0.985 | force mae 0.00483 cos 0.978 atom_acc 0.928 | 2387s
+epoch 56 loss 0.0082 | val dipole mae 0.0738 cos 0.985 | force mae 0.00483 cos 0.978 atom_acc 0.928 | 2450s
+epoch 57 loss 0.0082 | val dipole mae 0.0738 cos 0.985 | force mae 0.00483 cos 0.978 atom_acc 0.928 | 2512s
+epoch 58 loss 0.0081 | val dipole mae 0.0738 cos 0.985 | force mae 0.00483 cos 0.978 atom_acc 0.928 | 2575s
+epoch 59 loss 0.0081 | val dipole mae 0.0739 cos 0.985 | force mae 0.00483 cos 0.978 atom_acc 0.928 | 2637s
+test {"dipole": {"mae": 0.07254397298321674, "cosine": 0.9831294531279552, "eq_err_mean": 1.0499045535283135e-06, "eq_err_max": 2.9877937777200714e-05}, "force": {"mae": 0.004900931598863114, "cosine": 0.9763483296623996, "eq_err_mean": 2.797817125239186e-06, "eq_err_max": 0.00030830290052108467, "atom_acc": 0.9233863914640545}}
+test_heldout {"dipole": {"mae": 1.0479780573649662, "cosine": 0.2825605694346879, "eq_err_mean": 2.2098889715738107e-06, "eq_err_max": 9.924249752657488e-05}, "force": {"mae": 0.01201175288341866, "cosine": 0.9049333492917367, "eq_err_mean": 2.9579168775360505e-06, "eq_err_max": 0.0005964788142591715, "atom_acc": 0.872310652440091}}
+saved /u/scratch/y/yaniguan/autolab_gpu/ylm_runs/work_assist_3420200/options_v0/v0_optC_minilm_s0

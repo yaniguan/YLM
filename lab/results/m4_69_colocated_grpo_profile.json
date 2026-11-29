@@ -1,0 +1,69 @@
+{
+  "issue": "#69",
+  "date": "2026-11-28",
+  "git_commit": "63ecd71",
+  "device_name": "NVIDIA L40S",
+  "total_vram_gb": 47.667740672,
+  "dtype": "bf16",
+  "torch_version": "2.11.0+cu128",
+  "peak_tflops_dense_bf16": 362.05,
+  "peak_hbm_tbps": 0.864,
+  "model": "Qwen/Qwen3-1.7B",
+  "reward_source": "labbench-posttrain/bioenvs (PQA+ORD)",
+  "liger": {
+    "applied": true,
+    "model_type": "qwen3",
+    "reason": "ok",
+    "ops": [
+      "RMSNorm",
+      "RoPE",
+      "SwiGLU"
+    ]
+  },
+  "n_total_params": 1738007552,
+  "n_trainable_params": 17432576,
+  "batch_config": {
+    "n_prompts": 4,
+    "group_size": 4,
+    "total_rollouts_per_step": 16,
+    "max_new_tokens": 64
+  },
+  "measured_steps": 8,
+  "mean_step_seconds": 4.161251652782084,
+  "items_tokens_per_s": 976.6292306025124,
+  "rollout_decode_tokens_per_s": 359.8714385115161,
+  "achieved_tflops": 16.97388978291116,
+  "mfu": 0.046882722781138406,
+  "rollout_hbm_bw_util": 0.0904889001565565,
+  "peak_mem_gb": 32.916471296,
+  "peak_mem_pct_of_hbm": 69.0539782921474,
+  "nvml_gpu_util_pct_mean": 100.0,
+  "nvml_gpu_util_pct_max": 100,
+  "nvml_mem_util_pct_mean": 81.625,
+  "nvtx_stage_means_ms": {
+    "wake": 4.284047901630402,
+    "rollout": 2845.4606018066406,
+    "rewards": 0.7537840008735657,
+    "fwd/bwd": 1297.2427368164062,
+    "optimizer": 6.06658399105072,
+    "weight sync": 5.581843972206116
+  },
+  "nvtx_stage_shares_pct": {
+    "wake": 0.10298823032546559,
+    "rollout": 68.404686074909,
+    "rewards": 0.018120917898250707,
+    "fwd/bwd": 31.185630234535957,
+    "optimizer": 0.14584028089913179,
+    "weight sync": 0.13418716266725128
+  },
+  "wake_plus_weight_sync_ms": 9.865891873836517,
+  "wake_plus_weight_sync_share_pct": 0.23717539299271687,
+  "cpu_rewards_plus_host_gap_ms": 1.1093215260189027,
+  "gpu_idle_gap_share_pct": 0.026668016663201205,
+  "sync_bytes_per_step": 69730304,
+  "nsys": {
+    "available": true,
+    "captured": false,
+    "returncode": 1
+  }
+}
