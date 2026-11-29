@@ -1,0 +1,168 @@
+{
+  "status": "MEASURED",
+  "lm": "hf:Qwen/Qwen2.5-0.5B",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "train_size": 4800,
+  "val_size": 160,
+  "test_size": 200,
+  "epochs": 5,
+  "freeze_lm_below": 20,
+  "trainable_params": 196224050,
+  "total_params": 494633394,
+  "device_name": "AMD EPYC 9634 84-Core Processor (g19)",
+  "checkpoints": [
+    {
+      "seed": 0,
+      "path": "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/qwen05b_vec_ckpt_s0",
+      "sha256": "027f6cd3f9c7d4d08017f8c8a0b0c2c2bc19f6e6edf482e2ffc63d35eaa46365"
+    },
+    {
+      "seed": 1,
+      "path": "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/qwen05b_vec_ckpt_s1",
+      "sha256": "1801e19feac81a8021554e53d0c286292f32e476e051b976db9087bbf3354d55"
+    },
+    {
+      "seed": 2,
+      "path": "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/qwen05b_vec_ckpt_s2",
+      "sha256": "4e78fab0e1a26fda2d1bb859cc1e05be9d4a6eb31c64f4464947eff137d3d477"
+    }
+  ],
+  "test": {
+    "vec_emission_rate": {
+      "mean": 1.0,
+      "std": 0.0,
+      "per_seed": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "dipole_cosine": {
+      "mean": 0.9726,
+      "std": 0.0104,
+      "per_seed": [
+        0.979,
+        0.9579,
+        0.9808
+      ]
+    },
+    "dipole_mae_debye": {
+      "mean": 0.2646,
+      "std": 0.0201,
+      "per_seed": [
+        0.2447,
+        0.257,
+        0.2922
+      ]
+    },
+    "zero_vector_dipole_mae_debye": {
+      "mean": 1.5173,
+      "std": 0.0795,
+      "per_seed": [
+        1.4428,
+        1.4817,
+        1.6274
+      ]
+    },
+    "force_cosine": {
+      "mean": 0.5176,
+      "std": 0.0578,
+      "per_seed": [
+        0.4457,
+        0.5872,
+        0.5198
+      ]
+    },
+    "force_mae_ev_ang": {
+      "mean": 1.58,
+      "std": 0.0862,
+      "per_seed": [
+        1.7019,
+        1.5212,
+        1.517
+      ]
+    },
+    "zero_vector_force_mae_ev_ang": {
+      "mean": 2.1021,
+      "std": 0.0692,
+      "per_seed": [
+        2.05,
+        2.1998,
+        2.0564
+      ]
+    },
+    "o3_rotation_rel_err_mean": 2.3390760663753254e-06,
+    "o3_reflection_rel_err_mean": 2.3390760663753254e-06
+  },
+  "test_heldout": {
+    "vec_emission_rate": {
+      "mean": 0.9967,
+      "std": 0.0047,
+      "per_seed": [
+        1.0,
+        0.99,
+        1.0
+      ]
+    },
+    "dipole_cosine": {
+      "mean": 0.9639,
+      "std": 0.0139,
+      "per_seed": [
+        0.9569,
+        0.9833,
+        0.9515
+      ]
+    },
+    "dipole_mae_debye": {
+      "mean": 0.2473,
+      "std": 0.0249,
+      "per_seed": [
+        0.2387,
+        0.2811,
+        0.222
+      ]
+    },
+    "zero_vector_dipole_mae_debye": {
+      "mean": 1.5267,
+      "std": 0.0713,
+      "per_seed": [
+        1.4817,
+        1.6274,
+        1.471
+      ]
+    },
+    "force_cosine": {
+      "mean": 0.5255,
+      "std": 0.01,
+      "per_seed": [
+        0.5222,
+        0.539,
+        0.5152
+      ]
+    },
+    "force_mae_ev_ang": {
+      "mean": 1.5678,
+      "std": 0.1748,
+      "per_seed": [
+        1.8102,
+        1.489,
+        1.4043
+      ]
+    },
+    "zero_vector_force_mae_ev_ang": {
+      "mean": 2.0697,
+      "std": 0.1012,
+      "per_seed": [
+        2.1998,
+        2.0564,
+        1.9529
+      ]
+    },
+    "o3_rotation_rel_err_mean": 2.0954813453538443e-06,
+    "o3_reflection_rel_err_mean": 2.0954813453538443e-06
+  }
+}
