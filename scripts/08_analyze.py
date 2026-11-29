@@ -46,7 +46,7 @@ def _as_dirs(runs_dir) -> list[str]:
 
 
 def sample_efficiency(runs_dir, out_dir):
-    points = defaultdict(lambda: defaultdict(list))   # text -> fraction -> [(force_cosine, force_mae)]
+    by_seed = defaultdict(lambda: defaultdict(dict))  # text -> fraction -> seed -> (force_cosine, force_mae)
     for folder in _as_dirs(runs_dir):
         for path in sorted(glob.glob(f"{folder}/*/results.json")):
             with open(path, encoding="utf-8") as handle:
@@ -61,7 +61,12 @@ def sample_efficiency(runs_dir, out_dir):
             if float(a.get("attn_sup", 0.0) or 0.0) > 0.0 or a.get("legacy_odd_scalars", False):
                 continue
             f = r["test"]["force"]
-            points[a["text"]][float(a.get("train_fraction", 1.0))].append((f["cosine"], f["mae"]))
+            seed_key = int(a["seed"]) if ("seed" in a and a["seed"] is not None) else path
+            by_seed[a["text"]][float(a.get("train_fraction", 1.0))][seed_key] = (f["cosine"], f["mae"])
+    points = {
+        text: {fr: [by_seed[text][fr][sk] for sk in sorted(by_seed[text][fr], key=str)] for fr in by_frac}
+        for text, by_frac in by_seed.items()
+    }
     if not points:
         return
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.5))

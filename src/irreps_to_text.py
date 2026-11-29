@@ -104,12 +104,31 @@ class IrrepsToText(nn.Module):
                     internal_weights=False, shared_weights=False)
                 self.tp_weights = nn.Sequential(nn.Linear(text_dim, 64), nn.SiLU(),
                                                 nn.Linear(64, self.tp.weight_numel))
+                irs = list(self.out_irreps)
+                in_slices = self.out_irreps.slices()
+                self._fc_inst_meta = []
+                self._fc_w3j_f64 = []
+                offset = 0
+                for inst in self.tp.instructions:
+                    u, v, w = inst.path_shape
+                    numel = u * v * w
+                    _, ir1 = irs[inst.i_in1]
+                    _, ir2 = irs[inst.i_in2]
+                    _, iro = irs[inst.i_out]
+                    w3j = o3.wigner_3j(ir1.l, ir2.l, iro.l, dtype=torch.float64) * float(inst.path_weight)
+                    self._fc_inst_meta.append((
+                        in_slices[inst.i_in1], in_slices[inst.i_in2], inst.i_out,
+                        u, v, w, ir1.dim, ir2.dim, iro.dim, offset, offset + numel,
+                    ))
+                    self._fc_w3j_f64.append(w3j)
+                    offset += numel
+                self._fc_w3j_cache = {}
         self.v = o3.Linear(self.atom_irreps, self.out_irreps)
         self.gate_attn = nn.Linear(text_dim, self.out_irreps.num_irreps)
         self.gate_sum = nn.Linear(text_dim, self.out_irreps.num_irreps)
         self.register_buffer("expand", channel_index(self.out_irreps), persistent=False)
 
-    def forward(self, h, x, atom_mask):
+    def forward(self, h, x, atom_mask, text_mask=None):
         """h: (B, T, text_dim)  x: (B, N, atom_irreps.dim)  atom_mask: (B, N)
         returns e: (B, T, out_irreps.dim), attn: (B, T, N)"""
         q = self.q(h)                                                  # (B, T, K)
@@ -157,9 +176,63 @@ class IrrepsToText(nn.Module):
         g_sum = self.gate_sum(h)[..., self.expand]
         e = g_attn * picked + g_sum * total
         if self.option == "C":
-            if self.c_tp_mode == "channelwise":
+            if text_mask is not None and not bool(text_mask.all()):
+                # Compute cubic CG tensor product only on non-padding text tokens (padded tokens get weight 0).
+                valid = text_mask.bool()
+                e_out = torch.zeros_like(e)
+                if bool(valid.any()):
+                    e_v = e[valid]
+                    h_v = h[valid]
+                    if self.c_tp_mode == "channelwise":
+                        w_v = self.tp_weights(h_v)[..., :self.tp.weight_numel]
+                        e_out[valid] = self.tp_after(self.tp(e_v, e_v, w_v))
+                    else:
+                        e_out[valid] = self._apply_fc_tp(e_v, h_v)
+                e = e_out
+            elif self.c_tp_mode == "channelwise":
                 w = self.tp_weights(h)[..., :self.tp.weight_numel]
                 e = self.tp_after(self.tp(e, e, w))
             else:
-                e = self.tp(e, e, self.tp_weights(h))
+                orig_shape = e.shape
+                e = self._apply_fc_tp(e.reshape(-1, orig_shape[-1]), h.reshape(-1, h.shape[-1])).reshape(orig_shape)
         return e, attn
+
+    def _apply_fc_tp(self, e_flat: torch.Tensor, h_flat: torch.Tensor) -> torch.Tensor:
+        """Exact rank-factored CG contraction avoiding 24x (M, weight_numel) SliceBackward0 zero allocations."""
+        if not (
+            hasattr(self, "_fc_inst_meta")
+            and isinstance(self.tp_weights, nn.Sequential)
+            and len(self.tp_weights) == 3
+            and isinstance(self.tp_weights[2], nn.Linear)
+        ):
+            return self.tp(e_flat, e_flat, self.tp_weights(h_flat))
+        M = e_flat.shape[0]
+        if M == 0:
+            return torch.zeros_like(e_flat)
+        z = self.tp_weights[1](self.tp_weights[0](h_flat))
+        lin2 = self.tp_weights[2]
+        if lin2.bias is not None:
+            z_aug = torch.cat([z, z.new_ones((M, 1))], dim=-1)
+            W_basis = torch.cat([lin2.weight, lin2.bias[:, None]], dim=-1)
+        else:
+            z_aug = z
+            W_basis = lin2.weight
+        R = z_aug.shape[-1]
+        key = (e_flat.device, e_flat.dtype)
+        w3js = self._fc_w3j_cache.get(key)
+        if w3js is None:
+            w3js = tuple(w.to(device=e_flat.device, dtype=e_flat.dtype) for w in self._fc_w3j_f64)
+            self._fc_w3j_cache[key] = w3js
+        out_blocks = [None] * len(self.out_irreps)
+        for (sl1, sl2, io, u, v, w_mul, d1, d2, do, ws, we), w3j in zip(self._fc_inst_meta, w3js):
+            x1 = e_flat[:, sl1].reshape(M, u, d1)
+            x2 = e_flat[:, sl2].reshape(M, v, d2)
+            P = torch.einsum("mud,mve,def->mfuv", x1, x2, w3j).reshape(M * do, u * v)
+            W_k = W_basis[ws:we, :].reshape(u * v, w_mul * R)
+            Q = (P @ W_k).reshape(M, do, w_mul, R)
+            contrib = torch.einsum("mfwr,mr->mwf", Q, z_aug).reshape(M, w_mul * do)
+            out_blocks[io] = contrib if out_blocks[io] is None else (out_blocks[io] + contrib)
+        for io, (mul, ir) in enumerate(self.out_irreps):
+            if out_blocks[io] is None:
+                out_blocks[io] = e_flat.new_zeros((M, mul * ir.dim))
+        return torch.cat(out_blocks, dim=-1)

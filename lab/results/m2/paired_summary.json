@@ -1,0 +1,265 @@
+{
+  "issue": "#65",
+  "milestone": "M2",
+  "date": "2026-11-28",
+  "git_commit": "63ecd71",
+  "device_name": "NVIDIA L40S",
+  "decoding": {
+    "temperature": 0.0,
+    "do_sample": false,
+    "max_new_tokens": 64
+  },
+  "n_items": 129,
+  "n_items_with_ocsr_ok_block": 122,
+  "n_items_with_wignerflow_physics": 4,
+  "ocsr_context_file": "lab/results/m2/ocsr_molecule_context_v1.jsonl",
+  "wignerflow_supported_systems": [
+    "argon"
+  ],
+  "models": [
+    {
+      "model": "Qwen/Qwen3-1.7B",
+      "overall": {
+        "n": 129,
+        "without_accuracy": 0.3023255813953488,
+        "without_ci95": [
+          0.2248062015503876,
+          0.3875968992248062
+        ],
+        "with_accuracy": 0.29457364341085274,
+        "with_ci95": [
+          0.21705426356589147,
+          0.3722868217054253
+        ],
+        "delta_with_minus_without": -0.007751937984496124,
+        "delta_ci95": [
+          -0.06976744186046513,
+          0.054263565891472854
+        ],
+        "both_correct": 30,
+        "both_wrong": 82,
+        "gained_with_context": 8,
+        "lost_with_context": 9,
+        "mcnemar_p_two_sided": 1.0
+      },
+      "by_task": {
+        "mcq": {
+          "n": 52,
+          "without_accuracy": 0.40384615384615385,
+          "without_ci95": [
+            0.2692307692307692,
+            0.5384615384615384
+          ],
+          "with_accuracy": 0.38461538461538464,
+          "with_ci95": [
+            0.25,
+            0.5192307692307693
+          ],
+          "delta_with_minus_without": -0.019230769230769232,
+          "delta_ci95": [
+            -0.13461538461538464,
+            0.09663461538461281
+          ],
+          "both_correct": 15,
+          "both_wrong": 26,
+          "gained_with_context": 5,
+          "lost_with_context": 6,
+          "mcnemar_p_two_sided": 1.0
+        },
+        "order": {
+          "n": 50,
+          "without_accuracy": 0.12,
+          "without_ci95": [
+            0.04,
+            0.22
+          ],
+          "with_accuracy": 0.14,
+          "with_ci95": [
+            0.06,
+            0.24
+          ],
+          "delta_with_minus_without": 0.02,
+          "delta_ci95": [
+            -0.06,
+            0.12
+          ],
+          "both_correct": 4,
+          "both_wrong": 41,
+          "gained_with_context": 3,
+          "lost_with_context": 2,
+          "mcnemar_p_two_sided": 1.0
+        },
+        "exact": {
+          "n": 27,
+          "without_accuracy": 0.4444444444444444,
+          "without_ci95": [
+            0.25925925925925924,
+            0.6296296296296297
+          ],
+          "with_accuracy": 0.4074074074074074,
+          "with_ci95": [
+            0.2222222222222222,
+            0.5925925925925926
+          ],
+          "delta_with_minus_without": -0.037037037037037035,
+          "delta_ci95": [
+            -0.11111111111111116,
+            0.0
+          ],
+          "both_correct": 11,
+          "both_wrong": 15,
+          "gained_with_context": 0,
+          "lost_with_context": 1,
+          "mcnemar_p_two_sided": 1.0
+        }
+      },
+      "argon_subset": {
+        "n": 4,
+        "without_accuracy": 1.0,
+        "without_ci95": [
+          1.0,
+          1.0
+        ],
+        "with_accuracy": 1.0,
+        "with_ci95": [
+          1.0,
+          1.0
+        ],
+        "delta_with_minus_without": 0.0,
+        "delta_ci95": [
+          0.0,
+          0.0
+        ],
+        "both_correct": 4,
+        "both_wrong": 0,
+        "gained_with_context": 0,
+        "lost_with_context": 0,
+        "mcnemar_p_two_sided": 1.0
+      },
+      "pairwise_order_without": 0.6775425685425686,
+      "pairwise_order_with": 0.67387012987013
+    },
+    {
+      "model": "Qwen/Qwen3-8B",
+      "overall": {
+        "n": 129,
+        "without_accuracy": 0.5193798449612403,
+        "without_ci95": [
+          0.43410852713178294,
+          0.6046511627906976
+        ],
+        "with_accuracy": 0.4108527131782946,
+        "with_ci95": [
+          0.32558139534883723,
+          0.49612403100775193
+        ],
+        "delta_with_minus_without": -0.10852713178294573,
+        "delta_ci95": [
+          -0.1782945736434109,
+          -0.03875968992248058
+        ],
+        "both_correct": 48,
+        "both_wrong": 57,
+        "gained_with_context": 5,
+        "lost_with_context": 19,
+        "mcnemar_p_two_sided": 0.006610751152038574
+      },
+      "by_task": {
+        "mcq": {
+          "n": 52,
+          "without_accuracy": 0.6730769230769231,
+          "without_ci95": [
+            0.5384615384615384,
+            0.7884615384615384
+          ],
+          "with_accuracy": 0.40384615384615385,
+          "with_ci95": [
+            0.2692307692307692,
+            0.5384615384615384
+          ],
+          "delta_with_minus_without": -0.2692307692307692,
+          "delta_ci95": [
+            -0.4038461538461539,
+            -0.11538461538461542
+          ],
+          "both_correct": 19,
+          "both_wrong": 15,
+          "gained_with_context": 2,
+          "lost_with_context": 16,
+          "mcnemar_p_two_sided": 0.001312255859375
+        },
+        "order": {
+          "n": 50,
+          "without_accuracy": 0.36,
+          "without_ci95": [
+            0.22,
+            0.5
+          ],
+          "with_accuracy": 0.34,
+          "with_ci95": [
+            0.22,
+            0.48
+          ],
+          "delta_with_minus_without": -0.02,
+          "delta_ci95": [
+            -0.08000000000000002,
+            0.040000000000000036
+          ],
+          "both_correct": 16,
+          "both_wrong": 31,
+          "gained_with_context": 1,
+          "lost_with_context": 2,
+          "mcnemar_p_two_sided": 1.0
+        },
+        "exact": {
+          "n": 27,
+          "without_accuracy": 0.5185185185185185,
+          "without_ci95": [
+            0.3333333333333333,
+            0.7037037037037037
+          ],
+          "with_accuracy": 0.5555555555555556,
+          "with_ci95": [
+            0.37037037037037035,
+            0.7407407407407407
+          ],
+          "delta_with_minus_without": 0.037037037037037035,
+          "delta_ci95": [
+            -0.07407407407407413,
+            0.18518518518518517
+          ],
+          "both_correct": 13,
+          "both_wrong": 11,
+          "gained_with_context": 2,
+          "lost_with_context": 1,
+          "mcnemar_p_two_sided": 1.0
+        }
+      },
+      "argon_subset": {
+        "n": 4,
+        "without_accuracy": 1.0,
+        "without_ci95": [
+          1.0,
+          1.0
+        ],
+        "with_accuracy": 1.0,
+        "with_ci95": [
+          1.0,
+          1.0
+        ],
+        "delta_with_minus_without": 0.0,
+        "delta_ci95": [
+          0.0,
+          0.0
+        ],
+        "both_correct": 4,
+        "both_wrong": 0,
+        "gained_with_context": 0,
+        "lost_with_context": 0,
+        "mcnemar_p_two_sided": 1.0
+      },
+      "pairwise_order_without": 0.8272337662337662,
+      "pairwise_order_with": 0.8299033189033189
+    }
+  ]
+}

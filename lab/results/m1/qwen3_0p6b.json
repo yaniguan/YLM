@@ -1,0 +1,286 @@
+{
+  "role": "student",
+  "id": "Qwen/Qwen3-0.6B",
+  "slug": "qwen3_0p6b",
+  "params_b": 0.6,
+  "license": "Apache-2.0",
+  "wall_seconds": 319.01,
+  "metrics": {
+    "seeds": [
+      0,
+      1
+    ],
+    "labbench": {
+      "ProtocolQA": {
+        "accuracy": {
+          "mean": 0.06481481481481481,
+          "std": 0.009259259259259259
+        },
+        "coverage": {
+          "mean": 0.1527777777777778,
+          "std": 0.023148148148148154
+        },
+        "precision": {
+          "mean": 0.44360902255639095,
+          "std": 0.12781954887218044
+        }
+      },
+      "CloningScenarios": {
+        "accuracy": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "coverage": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "precision": {
+          "mean": 0.0,
+          "std": 0.0
+        }
+      },
+      "SeqQA": {
+        "accuracy": {
+          "mean": 0.026666666666666665,
+          "std": 0.0016666666666666653
+        },
+        "coverage": {
+          "mean": 0.10166666666666667,
+          "std": 0.0050000000000000044
+        },
+        "precision": {
+          "mean": 0.2621228448275862,
+          "std": 0.0035021551724137845
+        }
+      },
+      "overall": {
+        "accuracy": {
+          "mean": 0.0310391363022942,
+          "std": 0.0
+        },
+        "coverage": {
+          "mean": 0.10458839406207827,
+          "std": 0.007422402159244265
+        },
+        "precision": {
+          "mean": 0.2982764390896921,
+          "std": 0.02116800535475233
+        }
+      }
+    },
+    "bioprobench": {
+      "PQA_accuracy": {
+        "mean": 0.3125,
+        "std": 0.0025000000000000022
+      },
+      "ORD_exact": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "ORD_kendall_tau": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "ERR_detect": {
+        "mean": 0.735,
+        "std": 0.0
+      },
+      "ERR_repair": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "ERR_reward": {
+        "mean": 0.18375,
+        "std": 0.0
+      }
+    },
+    "protocol_qa_overall_accuracy": {
+      "mean": 0.17337807606263983,
+      "std": 0.00037285607755406514
+    },
+    "per_seed": [
+      {
+        "seed": 0,
+        "temperature": 0.0,
+        "labbench": {
+          "ProtocolQA": {
+            "n": 108,
+            "correct": 6,
+            "attempted": 19,
+            "accuracy": 0.05555555555555555,
+            "coverage": 0.17592592592592593,
+            "precision": 0.3157894736842105
+          },
+          "CloningScenarios": {
+            "n": 33,
+            "correct": 0,
+            "attempted": 0,
+            "accuracy": 0.0,
+            "coverage": 0.0,
+            "precision": 0.0
+          },
+          "SeqQA": {
+            "n": 600,
+            "correct": 17,
+            "attempted": 64,
+            "accuracy": 0.028333333333333332,
+            "coverage": 0.10666666666666667,
+            "precision": 0.265625
+          },
+          "overall": {
+            "n": 741,
+            "correct": 23,
+            "attempted": 83,
+            "accuracy": 0.0310391363022942,
+            "coverage": 0.11201079622132254,
+            "precision": 0.27710843373493976
+          }
+        },
+        "bioprobench": {
+          "PQA": {
+            "n": 200,
+            "accuracy": 0.315,
+            "reward_mean": 0.31897527500000006,
+            "parsed_rate": 0.825
+          },
+          "ORD": {
+            "n": 200,
+            "exact_accuracy": 0.0,
+            "kendall_tau": 0.0,
+            "reward_mean": 0.0,
+            "parsed_rate": 0.0
+          },
+          "ERR": {
+            "n": 200,
+            "detect_accuracy": 0.735,
+            "repair_score": 0.0,
+            "reward_mean": 0.18375,
+            "parsed_rate": 0.975
+          }
+        },
+        "protocol_qa_scorer": {
+          "overall": {
+            "n": 1341,
+            "answered": 448,
+            "correct": 233,
+            "accuracy": 0.17375093214019388,
+            "pairwise_order_accuracy": 0.0
+          },
+          "by_task": {
+            "mcq": {
+              "n": 941,
+              "answered": 253,
+              "correct": 86,
+              "accuracy": 0.09139213602550478
+            },
+            "exact": {
+              "n": 200,
+              "answered": 195,
+              "correct": 147,
+              "accuracy": 0.735
+            },
+            "order": {
+              "n": 200,
+              "answered": 0,
+              "correct": 0,
+              "accuracy": 0.0,
+              "pairwise_order_accuracy": 0.0
+            }
+          },
+          "unknown_pred_ids": []
+        }
+      },
+      {
+        "seed": 1,
+        "temperature": 0.2,
+        "labbench": {
+          "ProtocolQA": {
+            "n": 108,
+            "correct": 8,
+            "attempted": 14,
+            "accuracy": 0.07407407407407407,
+            "coverage": 0.12962962962962962,
+            "precision": 0.5714285714285714
+          },
+          "CloningScenarios": {
+            "n": 33,
+            "correct": 0,
+            "attempted": 0,
+            "accuracy": 0.0,
+            "coverage": 0.0,
+            "precision": 0.0
+          },
+          "SeqQA": {
+            "n": 600,
+            "correct": 15,
+            "attempted": 58,
+            "accuracy": 0.025,
+            "coverage": 0.09666666666666666,
+            "precision": 0.25862068965517243
+          },
+          "overall": {
+            "n": 741,
+            "correct": 23,
+            "attempted": 72,
+            "accuracy": 0.0310391363022942,
+            "coverage": 0.09716599190283401,
+            "precision": 0.3194444444444444
+          }
+        },
+        "bioprobench": {
+          "PQA": {
+            "n": 200,
+            "accuracy": 0.31,
+            "reward_mean": 0.31361197500000004,
+            "parsed_rate": 0.835
+          },
+          "ORD": {
+            "n": 200,
+            "exact_accuracy": 0.0,
+            "kendall_tau": 0.0,
+            "reward_mean": 0.0,
+            "parsed_rate": 0.0
+          },
+          "ERR": {
+            "n": 200,
+            "detect_accuracy": 0.735,
+            "repair_score": 0.0,
+            "reward_mean": 0.18375,
+            "parsed_rate": 0.98
+          }
+        },
+        "protocol_qa_scorer": {
+          "overall": {
+            "n": 1341,
+            "answered": 445,
+            "correct": 232,
+            "accuracy": 0.17300521998508575,
+            "pairwise_order_accuracy": 0.0
+          },
+          "by_task": {
+            "mcq": {
+              "n": 941,
+              "answered": 249,
+              "correct": 85,
+              "accuracy": 0.09032943676939426
+            },
+            "exact": {
+              "n": 200,
+              "answered": 196,
+              "correct": 147,
+              "accuracy": 0.735
+            },
+            "order": {
+              "n": 200,
+              "answered": 0,
+              "correct": 0,
+              "accuracy": 0.0,
+              "pairwise_order_accuracy": 0.0
+            }
+          },
+          "unknown_pred_ids": []
+        }
+      }
+    ]
+  }
+}

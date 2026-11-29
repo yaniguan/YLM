@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 from typing import Optional, Sequence, Union
@@ -139,8 +140,21 @@ class _TextStateEncoder:
         try:
             from transformers import AutoModel, AutoTokenizer
 
-            tok = AutoTokenizer.from_pretrained(repo_id, local_files_only=not allow_download)
-            mdl = AutoModel.from_pretrained(repo_id, local_files_only=not allow_download).eval()
+            cache_dir = (
+                os.environ.get("HUGGINGFACE_HUB_CACHE")
+                or os.environ.get("TRANSFORMERS_CACHE")
+                or (os.path.join(os.environ["HF_HOME"], "hub") if os.environ.get("HF_HOME") else None)
+            )
+            if cache_dir and not allow_download:
+                try:
+                    tok = AutoTokenizer.from_pretrained(repo_id, local_files_only=True, cache_dir=cache_dir)
+                    mdl = AutoModel.from_pretrained(repo_id, local_files_only=True, cache_dir=cache_dir).eval()
+                except TypeError:
+                    tok = AutoTokenizer.from_pretrained(repo_id, local_files_only=True)
+                    mdl = AutoModel.from_pretrained(repo_id, local_files_only=True).eval()
+            else:
+                tok = AutoTokenizer.from_pretrained(repo_id, local_files_only=not allow_download)
+                mdl = AutoModel.from_pretrained(repo_id, local_files_only=not allow_download).eval()
             hf_dim = int(getattr(mdl.config, "hidden_size", self.dim))
             if hf_dim != self.dim:
                 raise RuntimeError(

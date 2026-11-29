@@ -21,6 +21,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.provenance import (  # noqa: E402
+    OFFICIAL_V0_JSON_SHA256S,
     OFFICIAL_V0_SPLIT_COUNTS,
     OFFICIAL_V0_UNPACKED_JSON_SHA256,
 )
@@ -78,9 +79,9 @@ def verify_v0_option_provenance(result: dict, path: str, *, expected_rotations: 
     if not isinstance(prov, dict):
         raise ValueError(f"{path}: missing `provenance` block in results.json")
     q_sha = prov.get("questions_sha256")
-    if q_sha != OFFICIAL_V0_UNPACKED_JSON_SHA256:
+    if q_sha not in OFFICIAL_V0_JSON_SHA256S:
         raise ValueError(
-            f"{path}: `questions_sha256` mismatch (expected official v0 unpacked SHA-256 "
+            f"{path}: `questions_sha256` mismatch (expected official v0 SHA-256 "
             f"{OFFICIAL_V0_UNPACKED_JSON_SHA256}, got {q_sha})"
         )
     if prov.get("split_counts") != OFFICIAL_V0_SPLIT_COUNTS:

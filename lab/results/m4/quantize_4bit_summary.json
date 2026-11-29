@@ -1,0 +1,127 @@
+{
+  "issue": "#67",
+  "milestone": "M4",
+  "date": "2026-11-28",
+  "git_commit": "63ecd71",
+  "device_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "physical_gpu_vram_gb": 101.975851008,
+  "enforced_cuda_vram_ceiling_gb": 24.0,
+  "fits_24gb_gpu_and_16gb_orin": true,
+  "quantization": {
+    "library": "bitsandbytes",
+    "quant_type": "nf4",
+    "double_quant": true,
+    "compute_dtype": "float16"
+  },
+  "fp16": {
+    "performance": {
+      "weight_footprint_gb": 3.441150464,
+      "single_item_latency_ms": {
+        "mean": 341.8265866251507,
+        "p50": 309.22241345979273,
+        "p95": 476.8660255474969
+      },
+      "single_item_decode_tokens_per_s": 53.63343300571815,
+      "batch16_items_per_s": 20.9153565931845,
+      "batch16_decode_tokens_per_s": 385.62688718683927,
+      "peak_mem_allocated_gb": 6.22687744,
+      "peak_mem_reserved_gb": 6.410993664,
+      "online_batch1_peak_allocated_gb": 3.622539264,
+      "online_batch1_peak_reserved_gb": 3.684696064
+    },
+    "full_eval_peak_allocated_gb": 9.71748864,
+    "labbench_overall": {
+      "mean": 0.12010796221322537,
+      "std": 0.009446693657219972
+    },
+    "bioprobench": {
+      "PQA_accuracy": {
+        "mean": 0.4875,
+        "std": 0.007500000000000007
+      },
+      "ORD_exact": {
+        "mean": 0.1525,
+        "std": 0.0025000000000000022
+      },
+      "ORD_kendall_tau": {
+        "mean": 0.28759812409812424,
+        "std": 0.0005743145743145883
+      },
+      "ERR_detect": {
+        "mean": 0.27,
+        "std": 0.0
+      },
+      "ERR_repair": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "ERR_reward": {
+        "mean": 0.255,
+        "std": 0.0
+      }
+    },
+    "protocol_qa_overall": {
+      "mean": 0.20208799403430278,
+      "std": 0.004474272930648768
+    }
+  },
+  "nf4_4bit": {
+    "performance": {
+      "weight_footprint_gb": 1.349241344,
+      "single_item_latency_ms": {
+        "mean": 520.9106992406305,
+        "p50": 481.1440499033779,
+        "p95": 770.9897076245394
+      },
+      "single_item_decode_tokens_per_s": 35.59471267089773,
+      "batch16_items_per_s": 13.5839877822865,
+      "batch16_decode_tokens_per_s": 252.5772728268896,
+      "peak_mem_allocated_gb": 4.20282368,
+      "peak_mem_reserved_gb": 4.359979008,
+      "online_batch1_peak_allocated_gb": 1.549398016,
+      "online_batch1_peak_reserved_gb": 1.633681408
+    },
+    "full_eval_peak_allocated_gb": 7.77732096,
+    "labbench_overall": {
+      "mean": 0.001349527665317139,
+      "std": 0.001349527665317139
+    },
+    "bioprobench": {
+      "PQA_accuracy": {
+        "mean": 0.455,
+        "std": 0.0050000000000000044
+      },
+      "ORD_exact": {
+        "mean": 0.11499999999999999,
+        "std": 0.0049999999999999975
+      },
+      "ORD_kendall_tau": {
+        "mean": 0.2964761904761905,
+        "std": 0.004672438672438661
+      },
+      "ERR_detect": {
+        "mean": 0.265,
+        "std": 0.0
+      },
+      "ERR_repair": {
+        "mean": 0.006666666666666667,
+        "std": 0.0
+      },
+      "ERR_reward": {
+        "mean": 0.2575,
+        "std": 0.0
+      }
+    },
+    "protocol_qa_overall": {
+      "mean": 0.12527964205816555,
+      "std": 0.0007457121551081303
+    }
+  },
+  "delta_4bit_minus_fp16": {
+    "labbench_overall_pct_pts": -11.875843454790823,
+    "bioprobench_pqa_pct_pts": -3.2499999999999973,
+    "bioprobench_ord_exact_pct_pts": -3.7500000000000004,
+    "bioprobench_err_detect_pct_pts": -0.5000000000000004,
+    "protocol_qa_overall_pct_pts": -7.680835197613723
+  }
+}

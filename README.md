@@ -116,6 +116,20 @@ Force questions (hartree/bohr), evaluated on the packaged v0 question file (`84,
 
 Without the question text (`task ID` baseline) the model cannot tell which atom is asked about, so its force MAE (`0.0424` Ha/Bohr) sits right at the trivial always-zero baseline (`0.04175` unrotated, `0.0425` averaged over 32 random rotations) and its force direction is near random. With the text it drops `6.5×` below the zero-vector level. The worst-case rotation error (`eq_err` in `results.md`) reaches ~1e-3 on near-zero predictions.
 
+### Multi-seed Options A / B / C on packaged TensorQA-v0 (MiniLM, 3 seeds, 32 random rotations)
+
+Evaluated on the exact packaged `TensorQA-v0` benchmark (`84,757` questions, `584` unique strings, verified `provenance` SHA-256) across `3` seeds (`0, 1, 2`) under `32` random SO(3) rotations per test question (`scripts/17_make_options_table.py`, full dipole + force tables in [`results/options_v0/results_options_v0.md`](results/options_v0/results_options_v0.md) and [`results/options_v0/results_options_v0.json`](results/options_v0/results_options_v0.json)):
+
+| Option (MiniLM, 3 seeds, 32 rotations) | Force MAE | Force cosine | Atom acc | Held-out force MAE / cosine / atom acc | Source |
+|---|---:|---:|---:|---:|---|
+| Option A | 0.0078 ± 0.0006 | 0.945 ± 0.006 | 0.581 ± 0.360 | 0.0116 ± 0.0009 / 0.896 ± 0.006 / 0.555 ± 0.348 | [`results_options_v0.md`](results/options_v0/results_options_v0.md) |
+| Option B | 0.0075 ± 0.0010 | 0.949 ± 0.014 | 0.398 ± 0.200 | 0.0153 ± 0.0019 / 0.840 ± 0.030 / 0.322 ± 0.149 | [`results_options_v0.md`](results/options_v0/results_options_v0.md) |
+| Option B (`--attn_sup 0.1`) | 0.0056 ± 0.0001 | **0.973 ± 0.001** | **1.000 ± 0.000** | 0.0110 ± 0.0044 / 0.887 ± 0.065 / **0.928 ± 0.068** | [`results_options_v0.md`](results/options_v0/results_options_v0.md) |
+| Option C (`fully_connected`) | **0.0053 ± 0.0003** | **0.973 ± 0.002** | 0.826 ± 0.161 | 0.0166 ± 0.0071 / 0.871 ± 0.034 / 0.770 ± 0.142 | [`results_options_v0.md`](results/options_v0/results_options_v0.md) |
+| Option C (`channelwise`, 18.8× smaller cross-attn) | 0.0054 ± 0.0005 | 0.972 ± 0.004 | 0.772 ± 0.211 | **0.0093 ± 0.0020** / **0.934 ± 0.022** / 0.756 ± 0.209 | [`results_options_v0.md`](results/options_v0/results_options_v0.md) |
+
+Adding `--attn_sup 0.1` eliminates Option B's unsupervised routing variance (`atom_acc` `0.398 ± 0.200 -> 1.000 ± 0.000`, `0.928 ± 0.068` on held-out wordings) and improves force MAE from `0.0075` to `0.0056`. Full Option C achieves the lowest in-distribution force MAE (`0.0053 ± 0.0003`), while `18.8×`-smaller `channelwise` Option C matches it in-distribution (`0.0054 ± 0.0005`) and generalizes best to unseen held-out wordings (`0.0093 ± 0.0020` MAE, `0.934 ± 0.022` cosine). Multi-seed (`3` seeds) `3% / 10% / 30%` sample-efficiency curves for MiniLM, MatSciBERT, and task ID live in [`results.md`](results.md) and [`analysis/sample_efficiency.png`](analysis/sample_efficiency.png).
+
 ### Oct 30–31 Option runs (MiniLM, seed 0, 4 rotations + reflections)
 
 Force questions (hartree/bohr), trained and scored in [`colab/ylm_train.ipynb`](colab/ylm_train.ipynb) under 4 rotations + reflections:
@@ -180,7 +194,7 @@ The repository is organized into two explicit tiers so the core equivariant lang
 
 ### Tier 2 — Standalone Verifiers & Domain Extensions
 - `lean/LabLean/`: Lean 4 formal verifier proving liquid-handling protocol safety and volume conservation (`0` `sorry`).
-- `labledger/` & `lab/`: SHA-256 hash-chained experiment ledger, dual-DB SQL verifier, and commercial-safe protocol recipes (`recipes/`).
+- `labledger/` & `lab/`: SHA-256 hash-chained experiment ledger, dual-DB SQL verifier, commercial-safe protocol recipes (`recipes/`), measured `M1–M4` protocol-brain baselines, OCSR + WignerFlow paired context evaluation, `Qwen3-8B -> Qwen3-1.7B` `SFT -> DPO -> GRPO` distillation + 4-bit `NF4` edge benchmark ([`docs/lab_scale_plan.md`](docs/lab_scale_plan.md), [`lab/results/`](lab/results/)), and colocated single-GPU GRPO + sequence packing / Liger fused kernel profiling ([`docs/single_gpu_saturation.md`](docs/single_gpu_saturation.md)).
 - `src/mace_backbone.py`, `src/nequip_backbone.py`, `src/universe_fm.py`: MACE / NequIP / Allegro adapters, OpenMM / LAMMPS live reaction hooks, Ouroboros 2D-to-3D stereo bridge, and chiral `0o` / symmetric `2e` multi-task heads.
 - `docs/notes/`: archived early design memos (`00_glossary.md`–`06_plan_12_weeks.md`, `HIGHLIGHTS.md`, `progress.md`, `waiting4gpu.md`).
 

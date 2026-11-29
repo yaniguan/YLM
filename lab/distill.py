@@ -158,7 +158,15 @@ def plan_lines(cfg: dict, warnings: Sequence[str], *, commercial: bool = False) 
     ev = cfg.get("eval", {})
     if ev:
         lines.append(f"eval: {ev.get('harness', 'TBD')}; compare {', '.join(ev.get('compare', []))}")
-    lines.append("metrics: not run yet")
+    res_map = ev.get("results") if isinstance(ev, dict) else None
+    if isinstance(res_map, dict) and res_map:
+        existing = [p for p in res_map.values() if (REPO_ROOT / str(p)).exists()]
+        if existing:
+            lines.append(f"metrics: {', '.join(existing)}")
+        else:
+            lines.append("metrics: not run yet")
+    else:
+        lines.append("metrics: not run yet")
     for w in warnings:
         lines.append(f"WARNING: {w}")
     return lines

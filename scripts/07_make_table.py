@@ -124,14 +124,22 @@ def build_table(
     zero_baseline_json: str | os.PathLike = DEFAULT_ZERO_BASELINE_JSON,
     write_zero_baseline: bool = False,
 ) -> str:
-    groups = defaultdict(list)
+    by_seed: dict[tuple, dict[int, dict]] = defaultdict(dict)
+    unseeded: dict[tuple, list[dict]] = defaultdict(list)
     for folder in folders:
         for path in sorted(glob.glob(f"{folder}/*/results.json")):
             with open(path, encoding="utf-8") as handle:
                 r = json.load(handle)
             key = group_key(r["args"])
-            if key is not None:
-                groups[key].append(r)
+            if key is None:
+                continue
+            if "seed" in r["args"] and r["args"]["seed"] is not None:
+                by_seed[key][int(r["args"]["seed"])] = r
+            else:
+                unseeded[key].append(r)
+    groups = defaultdict(list)
+    for key in set(by_seed) | set(unseeded):
+        groups[key] = [by_seed[key][s] for s in sorted(by_seed[key])] + unseeded[key]
 
     zero_ref = compute_or_load_zero_vector_baseline(
         labels_path=labels_path,

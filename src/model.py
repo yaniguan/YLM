@@ -71,7 +71,7 @@ class _TwoStreamStep(nn.Module):
         sa = torch.einsum("bhts,bhsd->bhtd", scores.softmax(dim=-1), v).transpose(1, 2).reshape(B, T, d)
         h = (h + self.out_sa(sa) * has_tok[..., None].to(h.dtype)) * tmask
 
-        e_new, attn_new = self.cross(h, x, atom_mask)
+        e_new, attn_new = self.cross(h, x, atom_mask, text_mask=text_mask)
         return h, self.mix_e(e) + e_new, attn_new
 
 
@@ -179,7 +179,7 @@ class YLM(nn.Module):
         h = self.text_proj(text.to(self.text_proj[1].weight.dtype))   # (B, T, 256) invariant
         x = (self.encoder(Z, pos, atom_mask, cell=cell, pbc=pbc)
              if cell is not None else self.encoder(Z, pos, atom_mask))  # (B, N, D)   equivariant
-        e, attn = self.cross(h, x, atom_mask)                         # (B, T, D')  equivariant
+        e, attn = self.cross(h, x, atom_mask, text_mask=text_mask)    # (B, T, D')  equivariant
         if self.n_cross_layers > 1:
             attn_sum = attn
             for step in self.extra_steps:

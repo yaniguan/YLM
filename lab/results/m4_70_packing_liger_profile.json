@@ -1,0 +1,172 @@
+{
+  "issue": "#70",
+  "date": "2026-11-28",
+  "git_commit": "63ecd71",
+  "device_name": "NVIDIA L40S",
+  "torch_version": "2.11.0+cu128",
+  "peak_tflops": 362.05,
+  "loss_curve_parity": {
+    "model": "Qwen/Qwen3-0.6B",
+    "dtype": "bfloat16",
+    "steps": 20,
+    "liger_patch": {
+      "applied": true,
+      "model_type": "qwen3",
+      "reason": "ok",
+      "ops": [
+        "RMSNorm",
+        "RoPE",
+        "SwiGLU"
+      ]
+    },
+    "used_liger_fused_linear_ce": true,
+    "active_tokens": 1217,
+    "unpacked_allocated_tokens": 3896,
+    "packed_allocated_tokens": 1956,
+    "padding_reduction_pct": 49.794661190965094,
+    "loss_curve_unfused": [
+      4.071893215179443,
+      2.6717631816864014,
+      1.8792487382888794,
+      1.2440695762634277,
+      0.7244917750358582,
+      0.34447407722473145,
+      0.15642812848091125,
+      0.06594649702310562,
+      0.020165320485830307,
+      0.004552206490188837,
+      0.0014178046258166432,
+      0.0006154851289466023,
+      0.00032966863363981247,
+      0.00022957030159886926,
+      0.00016241784032899886,
+      0.00012613844592124224,
+      9.800182306207716e-05,
+      8.537191024515778e-05,
+      7.416211883537471e-05,
+      6.567445234395564e-05
+    ],
+    "loss_curve_packed_liger": [
+      4.070603370666504,
+      2.6689131259918213,
+      1.8757745027542114,
+      1.2442879676818848,
+      0.7226433753967285,
+      0.3439730703830719,
+      0.15774933993816376,
+      0.06669323891401291,
+      0.01739419624209404,
+      0.003933355677872896,
+      0.0012460412690415978,
+      0.0005460443207994103,
+      0.0003152058052364737,
+      0.00022163883841130883,
+      0.00016740272985771298,
+      0.000131015112856403,
+      0.00010732124792411923,
+      8.897946099750698e-05,
+      7.125426782295108e-05,
+      6.404415762517601e-05
+    ],
+    "step0_abs_diff": 0.0012898445129394531,
+    "mean_abs_diff": 0.000796539358998416,
+    "max_abs_diff": 0.0034742355346679688
+  },
+  "profiles": {
+    "sft": {
+      "unpacked_bf16": {
+        "workload": "lab.profile_packing_liger:make_unpacked_sft",
+        "mean_seconds": 0.2487817048871269,
+        "tokens_per_s": 4891.838813276712,
+        "achieved_tflops": 17.494680799838875,
+        "mfu": 0.048321173318157364,
+        "peak_mem_gb": 19.10583552,
+        "peak_mem_pct_of_hbm": 40.0812693252373,
+        "mean_nvml_gpu_util_pct": 99.06666666666666,
+        "device_name": "NVIDIA L40S",
+        "peak_tflops": 362.05
+      },
+      "packed_liger_bf16": {
+        "workload": "lab.profile_packing_liger:make_packed_liger_sft",
+        "mean_seconds": 0.3447002951676647,
+        "tokens_per_s": 3530.6033010735964,
+        "achieved_tflops": 12.626494890939918,
+        "mfu": 0.03487500315133246,
+        "peak_mem_gb": 6.76306688,
+        "peak_mem_pct_of_hbm": 14.18793251926165,
+        "mean_nvml_gpu_util_pct": 99.0,
+        "device_name": "NVIDIA L40S",
+        "peak_tflops": 362.05
+      }
+    },
+    "dpo": {
+      "unpacked_bf16": {
+        "workload": "lab.profile_packing_liger:make_unpacked_dpo",
+        "mean_seconds": 0.3097167470647643,
+        "tokens_per_s": 5140.18055235192,
+        "achieved_tflops": 24.51043365611934,
+        "mfu": 0.06769902957083093,
+        "peak_mem_gb": 20.297951744,
+        "peak_mem_pct_of_hbm": 42.582156103578455,
+        "mean_nvml_gpu_util_pct": 98.8,
+        "device_name": "NVIDIA L40S",
+        "peak_tflops": 362.05
+      },
+      "packed_liger_bf16": {
+        "workload": "lab.profile_packing_liger:make_packed_liger_dpo",
+        "mean_seconds": 0.18726201980995635,
+        "tokens_per_s": 8501.456951151375,
+        "achieved_tflops": 40.53834188493777,
+        "mfu": 0.1119689045295892,
+        "peak_mem_gb": 10.74929152,
+        "peak_mem_pct_of_hbm": 22.550453133420955,
+        "mean_nvml_gpu_util_pct": 92.4,
+        "device_name": "NVIDIA L40S",
+        "peak_tflops": 362.05
+      }
+    },
+    "grpo": {
+      "unpacked_bf16": {
+        "workload": "lab.profile_packing_liger:make_unpacked_grpo",
+        "mean_seconds": 0.3097991667222232,
+        "tokens_per_s": 3928.351431271618,
+        "achieved_tflops": 18.73194845073067,
+        "mfu": 0.051738567741280675,
+        "peak_mem_gb": 25.02872576,
+        "peak_mem_pct_of_hbm": 52.50663322229127,
+        "mean_nvml_gpu_util_pct": 99.4,
+        "device_name": "NVIDIA L40S",
+        "peak_tflops": 362.05
+      },
+      "packed_liger_bf16": {
+        "workload": "lab.profile_packing_liger:make_packed_liger_grpo",
+        "mean_seconds": 0.18147985072185596,
+        "tokens_per_s": 6705.978626052696,
+        "achieved_tflops": 31.976784188643354,
+        "mfu": 0.08832145888314695,
+        "peak_mem_gb": 9.983227392,
+        "peak_mem_pct_of_hbm": 20.94336180246978,
+        "mean_nvml_gpu_util_pct": 95.86666666666666,
+        "device_name": "NVIDIA L40S",
+        "peak_tflops": 362.05
+      }
+    }
+  },
+  "comparisons": {
+    "sft": {
+      "tokens_per_s_speedup": 0.7217333677249034,
+      "peak_mem_saved_gb": 12.34276864,
+      "peak_mem_saved_pct": 64.60208781280244
+    },
+    "dpo": {
+      "tokens_per_s_speedup": 1.653921854410636,
+      "peak_mem_saved_gb": 9.548660223999999,
+      "peak_mem_saved_pct": 47.042481647551206
+    },
+    "grpo": {
+      "tokens_per_s_speedup": 1.7070719723978343,
+      "peak_mem_saved_gb": 15.045498368,
+      "peak_mem_saved_pct": 60.112921897307174
+    }
+  }
+}

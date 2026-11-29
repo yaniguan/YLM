@@ -367,11 +367,15 @@ class YLMCausalLM(nn.Module):
 
     def forward(self, input_ids, attention_mask, labels=None, geom=None, geom_feats=None,
                 output_hidden: bool = False, vec_targets=None, vec_mask=None,
-                output_routing: bool = False) -> dict:
+                output_routing: bool = False, position_ids=None) -> dict:
         emb = self.lm.get_input_embeddings()(input_ids)
-        mask = attention_mask.long()
+        is_4d_mask = attention_mask.ndim == 4
+        mask = attention_mask if is_4d_mask else attention_mask.long()
+        mask_2d = (input_ids != getattr(self.lm.config, "pad_token_id", -1)) if is_4d_mask else attention_mask.bool()
         n_prefix = 0
         if self.needs_geometry:
+            if is_4d_mask and self.mode == "prefix":
+                raise ValueError("prefix mode does not support pre-built 4D packed attention masks")
             if geom_feats is None:
                 if geom is None:
                     raise ValueError(f"mode {self.mode} needs geometry")
@@ -388,7 +392,8 @@ class YLMCausalLM(nn.Module):
                 safe = atom_mask.clone()
                 safe[~has, 0] = True               # avoid softmax over nothing; output is zeroed below
                 self._ctx = (x, safe, has)
-        position_ids = (mask.cumsum(-1) - 1).clamp(min=0)
+        if position_ids is None:
+            position_ids = (mask_2d.long().cumsum(-1) - 1).clamp(min=0) if is_4d_mask else (mask.cumsum(-1) - 1).clamp(min=0)
         capacity = getattr(self.lm.config, "max_position_embeddings", self.cfg.n_positions)
         if emb.shape[1] > capacity:
             raise ValueError(f"LM context {emb.shape[1]} exceeds capacity {capacity}; reduce max_len/prefix size")

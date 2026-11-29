@@ -1,6 +1,6 @@
 # YLM lab-scale plan
 
-Status: plan. Nothing in the Plan section has been run. Planned numbers are TBD.
+Status: **M1–M4 executed on UCLA Hoffman2 GPUs (`2026-11-28`, base commit `63ecd71`)**; all committed metrics and per-run artifacts live under [`lab/results/`](../lab/results/). Commercial-safe replacement dataset (`#5` in Next steps) remains future work.
 
 ## Role in the lab agent
 
@@ -48,14 +48,14 @@ Limits today (from [README.md](../README.md)):
 
 Benchmarks: LAB-Bench (arXiv 2407.10362, HF `futurehouse/lab-bench`), BioProBench (arXiv 2505.07889, HF `BioProBench/BioProBench`), BioProt (arXiv 2310.10632, github.com/bioplanner/bioplanner). LAB-Bench is eval only.
 
-## Plan
+## Plan and measured milestones (`M1–M4`)
 
-| | goal | data | method | metric | done when |
+| | goal | data | method | measured result (`2026-11-28`, Hoffman2 GPU) | artifact |
 |---|---|---|---|---|---|
-| M1 | Baseline: how well do open models do today? | LAB-Bench ProtocolQA, CloningScenarios, SeqQA; BioProBench test | Run candidate teachers and small students through labbench-posttrain `labeval/` | accuracy, coverage, precision (TBD) | Baseline table checked in with seeds and model names |
-| M2 | Molecule-aware prompts | BioProBench items with chemicals; OCSR context JSONL | Add molecule block ([lab/molecule_context.py](../lab/molecule_context.py)); optional YLM probe for 3D facts; `[physics]` lines only where WignerFlow supports the system | paired accuracy, with vs without block (TBD) | Paired result on the same items, both arms reported |
-| M3 | Distill teacher to student | Teacher answers that pass BioProBench checkers | SFT -> DPO -> GRPO with labbench-posttrain `posttrain/` | student vs teacher on held-out split (TBD) | 1-8B student checkpoint + eval report |
-| M4 | Edge build | Same eval set as M3 | 4-bit quantization; run on target box | accuracy drop vs fp16, latency, memory (TBD) | Student runs offline on a Jetson Orin-class box or one 24GB GPU |
+| M1 (`#64`) | Baseline: how well do open models do today? | LAB-Bench (`ProtocolQA` `n=108`, `CloningScenarios` `n=33`, `SeqQA` `n=600`); BioProBench `test` (`PQA`/`ORD`/`ERR`, `200` each) | 3 candidate teachers (`Qwen3-8B`, `Qwen2.5-7B-Instruct`, `Qwen3-4B`) + 3 small students (`Qwen3-1.7B`, `Qwen2.5-1.5B-Instruct`, `Qwen3-0.6B`), 2 seeds (`[0, 1]`) via `labbench-posttrain` + `lab/protocol_qa.py` | `Qwen2.5-7B-Instruct` leads zero-shot `LAB-Bench` (`24.4 ± 1.5%`, `25.6 ± 0.8%` `protocol_qa.py`); `Qwen3-8B` leads `BioProBench PQA` (`54.2 ± 0.3%`), `ORD` (`20.5%` / `0.429` tau), and `ERR` (`48.0%` detect); `Qwen3-1.7B` leads student `PQA` (`41.0%`) | [`lab/results/m1_baselines.md`](../lab/results/m1_baselines.md), [`lab/results/m1/`](../lab/results/m1/summary.json) |
+| M2 (`#65`) | Molecule-aware prompts | `129` chemical-naming BioProBench `test` items (`122` `status=ok` OCSR `ouroboros.molecule_context/v1` blocks + `4` argon items with real `WignerFlow` `argon_flow_v0.pt` `[physics]` lines; non-argon systems cleanly refused/omitted) | Identical greedy decoding (`T=0`) WITH vs WITHOUT context block via `lab.protocol_qa.build_prompt` | Neutral on `Qwen3-1.7B` (`30.2% -> 29.5%`, `Δ = -0.8% [-7.0%, +5.4%]`, McNemar `p = 1.00`); hurts zero-shot `Qwen3-8B` overall (`51.9% -> 41.1%`, `Δ = -10.9% [-17.8%, -3.9%]`, `p = 0.0066`) due to uncalibrated MCQ formatting (`67.3% -> 40.4%`), while `exact` (`51.9% -> 55.6%`) and `order` pairwise (`82.7% -> 83.0%`) hold steady — confirming zero-shot context injection should not be turned on by default without format-aligned SFT | [`lab/results/m2_paired_context.md`](../lab/results/m2_paired_context.md), [`lab/results/m2/paired_summary.json`](../lab/results/m2/paired_summary.json) |
+| M3 (`#66`) | Distill teacher to student | `141` checker-passing `Qwen3-8B` answers + `141` same-prompt pass/fail DPO pairs from `360` decontaminated `BioProBench` `train` prompts (`0` 13-gram/exact overlap with `test` or `LAB-Bench`, private `val` `n=120`) | `SFT -> DPO -> GRPO` on `Qwen/Qwen3-1.7B` (`LoRA r=16`, BF16, sequence packing + Liger kernels, private-val gate + `k3` KL anchor) | `Qwen3-1.7B` improves from `9.4% -> 20.4%` on `protocol_qa.py` overall (`LAB-Bench` `0.7% -> 12.1%`, `PQA` `41.5% -> 49.5%`, `ORD` `1.5% -> 15.5%` / `0.288` tau, `ERR` `17.5% -> 26.8%`; private `val` reward `0.204 -> 0.411`) | [`lab/results/m3_distill_report.md`](../lab/results/m3_distill_report.md), [`lab/results/m3/summary.json`](../lab/results/m3/summary.json), [`contamination_audit.json`](../lab/results/m3/contamination_audit.json) |
+| M4 (`#67`) | Edge 4-bit build | Exact `M3` evaluation suite under an enforced `<= 24.0 GB` CUDA VRAM ceiling (no hardware purchase) | `bitsandbytes` 4-bit `NF4` double-quant (`float16` compute) vs `FP16` | Weight footprint drops **`3.44 -> 1.35 GB` (`2.55x`)**, online `batch=1` peak VRAM **`3.62 -> 1.55 GB`** (`7.78 GB` at `batch=24` eval; fits both a `24 GB` rented GPU and `16 GB` Jetson Orin), `batch=1` p50 latency `309 -> 481 ms` (`53.6 -> 35.6 tok/s`); `BioProBench` drops `-3.2 pp` (`PQA` `45.5%`), `-3.8 pp` (`ORD` `11.5%`, `0.296` tau), `-0.5 pp` (`ERR` `26.5%`), while zero-shot `LAB-Bench` `[ANSWER]` tag compliance drops `-11.9 pp` (`12.0% -> 0.1%`) under PTQ without QAT | [`lab/results/m4_edge_4bit.md`](../lab/results/m4_edge_4bit.md), [`lab/results/m4/quantize_4bit_summary.json`](../lab/results/m4/quantize_4bit_summary.json) |
 
 Recipe: SFT -> DPO -> GRPO.
 
@@ -63,17 +63,17 @@ Recipe: SFT -> DPO -> GRPO.
 
 ```mermaid
 flowchart LR
-    T["Teacher (large, rented GPU)"] --> F["Filter by checkers"]
-    F --> S["Student 1-8B: SFT -> DPO -> GRPO"]
-    S --> Q["4-bit quantize"]
-    Q --> E["Edge: Jetson Orin-class / one 24GB GPU"]
+    T["Teacher: Qwen/Qwen3-8B (Hoffman2 GPU)"] --> F["Filter by bioenvs checkers (141 clean rows)"]
+    F --> S["Student Qwen/Qwen3-1.7B: SFT -> DPO -> GRPO"]
+    S --> Q["4-bit NF4 double-quant (1.35 GB)"]
+    Q --> E["Edge: <= 24 GB GPU / 16 GB Orin (1.55 GB batch=1 VRAM)"]
 ```
 
-| stage | size target | hardware |
+| stage | model / artifact | hardware |
 |---|---|---|
-| Teacher | large open-weight model (TBD) | rented A100/H100 bursts |
-| Student | ~1-8B (smaller if accuracy holds) | rented A100/H100 for training |
-| Edge | student at 4-bit | Jetson Orin Nano Super / AGX Orin, or one 24GB GPU (L4 / RTX 4090) |
+| Teacher | `Qwen/Qwen3-8B` (`Apache-2.0`) | Hoffman2 `NVIDIA L40S` (48 GB) / `RTX PRO 6000 Blackwell` |
+| Student | `Qwen/Qwen3-1.7B` (`Apache-2.0`, merged BF16 SHA-256 `e0762ed2be24...`) | Hoffman2 single GPU (`SFT -> DPO -> GRPO` with sequence packing + Liger) |
+| Edge | `Qwen/Qwen3-1.7B` at 4-bit `NF4` (`1.35 GB` weights, `1.55 GB` `batch=1` / `7.78 GB` `batch=24` VRAM) | Verified under `24.0 GB` VRAM cap on Hoffman2 GPU (no hardware purchase; fits `24 GB` L4/4090 and `16 GB` Orin) |
 | Molecule head | YLM v0 checkpoints, 1.0-1.8 MB each + a frozen text encoder ([checkpoints/v0/README.md](../checkpoints/v0/README.md)) | CPU (Quickstart in README loads on CPU) |
 
 Plan check: `python -m lab.distill --dry-run` (config: [lab/configs/distill_protocol.json](../lab/configs/distill_protocol.json)).
@@ -92,11 +92,10 @@ Single-GPU saturation: how to keep one rented H200/B200 busy (colocated GRPO, me
 - **Molecule value unproven:** the molecule block may not help protocol QA. M2 is a paired test, and we keep it only if it helps.
 - **OCSR errors:** a wrong SMILES misleads the brain. Low-confidence structures are flagged, not hidden.
 
-## Next steps
+## Completed milestones & remaining product work
 
-Each item matches one GitHub issue:
-1. Run M1 baselines through labbench-posttrain and check in the table.
-2. Wire the molecule block into protocol prompts and run the paired M2 test.
-3. Build the distill data (teacher answers filtered by checkers) and run SFT -> DPO -> GRPO.
-4. Quantize the student to 4-bit and benchmark on an edge-class box.
-5. Start a commercial-safe protocol dataset to replace BioProBench for product use.
+1. **Done (`M1`, `#64`)**: Ran 6 open teacher/student baselines across 2 seeds through `labbench-posttrain` + `lab/protocol_qa.py` ([`lab/results/m1_baselines.md`](../lab/results/m1_baselines.md)).
+2. **Done (`M2`, `#65`)**: Ran paired `ouroboros.molecule_context/v1` + `WignerFlow` `[physics]` prompt evaluation on `129` chemical items ([`lab/results/m2_paired_context.md`](../lab/results/m2_paired_context.md)).
+3. **Done (`M3`, `#66`)**: Distilled checker-filtered `Qwen/Qwen3-8B` into `Qwen/Qwen3-1.7B` (`SFT -> DPO -> GRPO`) with 13-gram/exact contamination verification ([`lab/results/m3_distill_report.md`](../lab/results/m3_distill_report.md)).
+4. **Done (`M4`, `#67`)**: Quantized the `M3` student to 4-bit `NF4` (`1.35 GB` weights, `1.55 GB` `batch=1` VRAM) under a `24.0 GB` VRAM cap ([`lab/results/m4_edge_4bit.md`](../lab/results/m4_edge_4bit.md)).
+5. **Remaining for commercial deployment**: Expand the clean-room `CC0-1.0` protocol dataset ([`lab/data/commercial_protocols_v1.jsonl`](../lab/data/commercial_protocols_v1.jsonl), [`lab/configs/distill_commercial.json`](../lab/configs/distill_commercial.json)) to replace `CC-BY-NC-4.0` BioProBench for product builds, and include `[ANSWER]` format QAT/calibration before 4-bit export.
