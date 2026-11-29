@@ -9,13 +9,35 @@ into a single row:
   3. `labels` at the first position of every segment is forced to `-100` (and shifted `completion_mask`
      zeros out the last token of every segment) so the final token of sample `i` never predicts the
      first token of sample `i + 1`.
+
+Also provides the 6 comparative batching/packing arms for protocol training studies:
+  - `naive_global_pad`: fixed right-padding to `max_seq_len` (e.g. `1024`)
+  - `naive_dynamic_pad`: random micro-batch dynamic right-padding
+  - `length_bucketed_pad`: length-sorted micro-batch right-padding
+  - `naive_concat_unmasked`: whole-protocol concatenation into `pack_seq_len` WITHOUT block-diagonal
+    mask or `position_ids` reset (measures cross-protocol attention + RoPE drift degradation)
+  - `protocol_pack_tok_norm`: OBFD/FFD whole-protocol packing + `position_ids` reset + 4D block-diagonal
+    mask + Liger fused kernels, token-mean CE
+  - `protocol_pack_seq_norm`: OBFD/FFD whole-protocol packing + `position_ids` reset + 4D block-diagonal
+    mask + Liger fused kernels, per-protocol equal-weight CE
 """
 from __future__ import annotations
 
+import math
+import random
 from typing import Optional, Sequence
 
 import torch
 import torch.nn.functional as F
+
+PACKING_ARMS = (
+    "naive_global_pad",
+    "naive_dynamic_pad",
+    "length_bucketed_pad",
+    "naive_concat_unmasked",
+    "protocol_pack_tok_norm",
+    "protocol_pack_seq_norm",
+)
 
 
 def first_fit_decreasing_bins(lengths: Sequence[int], max_tokens: int) -> list[list[int]]:
@@ -40,6 +62,64 @@ def first_fit_decreasing_bins(lengths: Sequence[int], max_tokens: int) -> list[l
         if not placed:
             bins.append([idx])
             remaining.append(max_tokens - length)
+    return bins
+
+
+def optimized_best_fit_decreasing_bins(lengths: Sequence[int], max_tokens: int) -> list[list[int]]:
+    """Pack sequence indices into rows `<= max_tokens` using Best-Fit Decreasing (OBFD).
+
+    Places each item (sorted descending by length) into the open bin with the tightest remaining
+    capacity `free >= length`, minimizing residual tail padding on skewed protocol distributions.
+    """
+    if max_tokens < 1:
+        raise ValueError(f"max_tokens must be >= 1, got {max_tokens}")
+    bins: list[list[int]] = []
+    remaining: list[int] = []
+    for idx in sorted(range(len(lengths)), key=lambda i: (-int(lengths[i]), i)):
+        length = int(lengths[idx])
+        if length < 1:
+            continue
+        if length > max_tokens:
+            raise ValueError(f"Sequence {idx} has length {length} > max_tokens={max_tokens}")
+        best_row = -1
+        best_free = max_tokens + 1
+        for row_idx, free in enumerate(remaining):
+            if length <= free < best_free:
+                best_row = row_idx
+                best_free = free
+                if free == length:
+                    break
+        if best_row >= 0:
+            bins[best_row].append(idx)
+            remaining[best_row] -= length
+        else:
+            bins.append([idx])
+            remaining.append(max_tokens - length)
+    return bins
+
+
+def sequential_concat_bins(lengths: Sequence[int], max_tokens: int) -> list[list[int]]:
+    """Pack whole sequence indices sequentially in arrival order into rows `<= max_tokens`."""
+    if max_tokens < 1:
+        raise ValueError(f"max_tokens must be >= 1, got {max_tokens}")
+    bins: list[list[int]] = []
+    cur: list[int] = []
+    used = 0
+    for idx, raw_len in enumerate(lengths):
+        length = int(raw_len)
+        if length < 1:
+            continue
+        if length > max_tokens:
+            raise ValueError(f"Sequence {idx} has length {length} > max_tokens={max_tokens}")
+        if cur and used + length > max_tokens:
+            bins.append(cur)
+            cur = [idx]
+            used = length
+        else:
+            cur.append(idx)
+            used += length
+    if cur:
+        bins.append(cur)
     return bins
 
 
@@ -68,38 +148,33 @@ def build_block_causal_mask(
     return mask.masked_fill(~allow[:, None, :, :], mask_val)
 
 
-def pack_token_sequences(
-    sequences: Sequence[dict],
-    *,
-    max_tokens: int,
-    pad_token_id: int = 0,
-    mask_dtype: torch.dtype = torch.float32,
-    device: Optional[torch.device | str] = None,
-) -> dict:
-    """Pack tokenized SFT/DPO/GRPO items into dense rows without cross-sample attention.
+def build_unmasked_causal_mask(
+    valid_mask: torch.Tensor,
+    dtype: torch.dtype = torch.float32,
+) -> torch.Tensor:
+    """Build standard 4D causal mask `(B, 1, T, T)` WITHOUT segment-boundary isolation.
 
-    Each item in `sequences` is a dict containing:
-      - `input_ids`: `Sequence[int]` (length `>= 2` for causal next-token loss)
-      - optional `completion_mask`: `Sequence[int | float]` (`1` on supervised completion tokens, `0` on prompt)
-      - optional `labels`: `Sequence[int]` (`-100` where unsupervised; derived from `completion_mask` if omitted)
-
-    Returns a dictionary with:
-      - `input_ids`: `(B_rows, T_width)` `long`
-      - `labels`: `(B_rows, T_width)` `long` (`-100` at segment starts, prompts, and padding)
-      - `completion_mask`: `(B_rows, T_width)` `float32` (`0` at segment starts, prompts, and padding)
-      - `shift_mask`: `(B_rows, T_width - 1)` `float32` aligned with `logits[:, :-1]` predicting `input_ids[:, 1:]`
-      - `shift_segment_ids`: `(B_rows, T_width - 1)` `long` sample index (`0..N-1`) for each shifted prediction, `-1` if masked
-      - `position_ids`: `(B_rows, T_width)` `long` (restarts at `0` for every packed sample)
-      - `segment_ids`: `(B_rows, T_width)` `long` (`0..N-1` global sample index, `-1` on padding)
-      - `attention_mask_4d`: `(B_rows, 1, T_width, T_width)` additive mask in `mask_dtype`
-      - `cu_seqlens`: list of `int32` 1D tensors per row
-      - `n_samples`: number of packed input samples `N`
-      - `active_tokens`: total non-padding tokens
-      - `padded_equiv_tokens`: `N * max_sample_len` (tokens an unpacked right-padded batch would allocate)
+    Any active token `q` (`valid_mask[b, q] == True`) attends causally to ALL active keys `k <= q`
+    in the concatenated row (allowing cross-protocol attention leakage in `naive_concat_unmasked`),
+    while padding queries attend only to their own diagonal so softmax remains finite.
     """
-    if not sequences:
-        raise ValueError("pack_token_sequences requires at least one sequence")
+    if valid_mask.ndim != 2:
+        raise ValueError(f"valid_mask must have shape (B, T), got {tuple(valid_mask.shape)}")
+    bsz, seq_len = valid_mask.shape
+    dev = valid_mask.device
+    v = valid_mask.to(torch.bool)
+    causal = torch.ones((seq_len, seq_len), dtype=torch.bool, device=dev).tril()
+    allow = (v[:, :, None] & v[:, None, :]) & causal[None, :, :]
+    diag = torch.eye(seq_len, dtype=torch.bool, device=dev)[None, :, :]
+    allow = allow | ((~v)[:, :, None] & diag)
+    mask_val = torch.finfo(dtype).min
+    mask = torch.zeros((bsz, 1, seq_len, seq_len), dtype=dtype, device=dev)
+    return mask.masked_fill(~allow[:, None, :, :], mask_val)
 
+
+def _normalize_seq_items(sequences: Sequence[dict], max_tokens: int) -> list[tuple[int, list[int], list[int], list[float]]]:
+    if not sequences:
+        raise ValueError("At least one sequence is required")
     norm_items = []
     for idx, item in enumerate(sequences):
         ids = [int(t) for t in item["input_ids"]]
@@ -121,11 +196,48 @@ def pack_token_sequences(
         else:
             lab = [t if m > 0.0 else -100 for t, m in zip(ids, cm)]
         norm_items.append((idx, ids, lab, cm))
+    return norm_items
 
+
+def pack_token_sequences(
+    sequences: Sequence[dict],
+    *,
+    max_tokens: int,
+    pad_token_id: int = 0,
+    mask_dtype: torch.dtype = torch.float32,
+    device: Optional[torch.device | str] = None,
+    strategy: str = "ffd",
+    reset_position_ids: bool = True,
+    block_diagonal_mask: bool = True,
+    pad_to_max_tokens: bool = False,
+    precomputed_bins: Optional[list[list[int]]] = None,
+) -> dict:
+    """Pack tokenized SFT/DPO/GRPO items into dense rows.
+
+    Defaults (`strategy="ffd"`, `reset_position_ids=True`, `block_diagonal_mask=True`) enforce
+    strict per-protocol boundary isolation (`position_ids` reset at `0` + 4D block-diagonal mask).
+    Setting `reset_position_ids=False, block_diagonal_mask=False` implements `naive_concat_unmasked`.
+    """
+    if not sequences:
+        raise ValueError("pack_token_sequences requires at least one sequence")
+
+    norm_items = _normalize_seq_items(sequences, max_tokens=max_tokens)
     lengths = [len(it[1]) for it in norm_items]
     max_single = max(lengths)
-    bins = first_fit_decreasing_bins(lengths, max_tokens=max_tokens)
-    row_width = max(sum(lengths[i] for i in row) for row in bins)
+
+    if precomputed_bins is not None:
+        bins = precomputed_bins
+    elif strategy == "ffd":
+        bins = first_fit_decreasing_bins(lengths, max_tokens=max_tokens)
+    elif strategy == "obfd":
+        bins = optimized_best_fit_decreasing_bins(lengths, max_tokens=max_tokens)
+    elif strategy == "sequential":
+        bins = sequential_concat_bins(lengths, max_tokens=max_tokens)
+    else:
+        raise ValueError(f"Unknown packing strategy {strategy!r}; expected 'ffd', 'obfd', or 'sequential'")
+
+    max_row_used = max(sum(lengths[i] for i in row) for row in bins)
+    row_width = int(max_tokens) if pad_to_max_tokens else int(max_row_used)
     n_rows = len(bins)
 
     input_ids = torch.full((n_rows, row_width), int(pad_token_id), dtype=torch.long)
@@ -145,16 +257,21 @@ def pack_token_sequences(
             input_ids[r_idx, cursor:end] = torch.tensor(ids, dtype=torch.long)
             labels[r_idx, cursor:end] = torch.tensor(lab, dtype=torch.long)
             comp_mask[r_idx, cursor:end] = torch.tensor(cm, dtype=torch.float32)
-            position_ids[r_idx, cursor:end] = torch.arange(seg_len, dtype=torch.long)
+            if reset_position_ids:
+                position_ids[r_idx, cursor:end] = torch.arange(seg_len, dtype=torch.long)
             segment_ids[r_idx, cursor:end] = int(orig_idx)
             cursor = end
             cu.append(cursor)
+        if not reset_position_ids:
+            position_ids[r_idx, :row_width] = torch.arange(row_width, dtype=torch.long)
         cu_seqlens_list.append(torch.tensor(cu, dtype=torch.int32))
 
     # Shifted masks for next-token prediction: position t predicts t + 1 ONLY if both are in the same segment
     same_next_seg = (segment_ids[:, :-1] == segment_ids[:, 1:]) & (segment_ids[:, 1:] >= 0)
     shift_mask = comp_mask[:, 1:] * same_next_seg.to(torch.float32)
     shift_seg = torch.where(shift_mask > 0.0, segment_ids[:, 1:], torch.full_like(segment_ids[:, 1:], -1))
+    # Ensure cross-boundary target tokens are always -100 even if unmasked causal attention is active
+    labels[:, 1:] = torch.where(same_next_seg, labels[:, 1:], torch.full_like(labels[:, 1:], -100))
 
     if device is not None:
         dev = torch.device(device)
@@ -167,8 +284,17 @@ def pack_token_sequences(
         segment_ids = segment_ids.to(dev)
         cu_seqlens_list = [c.to(dev) for c in cu_seqlens_list]
 
-    attn_4d = build_block_causal_mask(segment_ids, dtype=mask_dtype)
+    if block_diagonal_mask:
+        attn_4d = build_block_causal_mask(segment_ids, dtype=mask_dtype)
+    else:
+        attn_4d = build_unmasked_causal_mask(segment_ids >= 0, dtype=mask_dtype)
+
+    active_tok = int(sum(lengths))
+    alloc_tok = int(n_rows * row_width)
     return {
+        "batch_kind": "packed",
+        "block_diagonal_mask": bool(block_diagonal_mask),
+        "reset_position_ids": bool(reset_position_ids),
         "input_ids": input_ids,
         "labels": labels,
         "completion_mask": comp_mask,
@@ -180,10 +306,172 @@ def pack_token_sequences(
         "cu_seqlens": cu_seqlens_list,
         "n_samples": len(norm_items),
         "n_packed_rows": n_rows,
-        "active_tokens": int(sum(lengths)),
-        "allocated_tokens": int(n_rows * row_width),
+        "active_tokens": active_tok,
+        "allocated_tokens": alloc_tok,
+        "pad_tokens": int(alloc_tok - active_tok),
+        "pad_waste_pct": 100.0 * (1.0 - active_tok / max(1, alloc_tok)),
         "padded_equiv_tokens": int(len(norm_items) * max_single),
     }
+
+
+def collate_padded_sequences(
+    sequences: Sequence[dict],
+    *,
+    pad_token_id: int = 0,
+    max_seq_len: int = 1024,
+    fixed_length: Optional[int] = None,
+    device: Optional[torch.device | str] = None,
+) -> dict:
+    """Right-pad unpacked protocol items to `fixed_length` (`naive_global_pad`) or batch max (`dynamic`/`bucketed`)."""
+    norm_items = _normalize_seq_items(sequences, max_tokens=max_seq_len)
+    bsz = len(norm_items)
+    max_in_batch = max(len(it[1]) for it in norm_items)
+    width = int(fixed_length) if fixed_length is not None else int(max_in_batch)
+    if width < max_in_batch:
+        raise ValueError(f"fixed_length={width} < max_in_batch={max_in_batch}")
+
+    input_ids = torch.full((bsz, width), int(pad_token_id), dtype=torch.long)
+    attn_mask = torch.zeros((bsz, width), dtype=torch.long)
+    labels = torch.full((bsz, width), -100, dtype=torch.long)
+    comp_mask = torch.zeros((bsz, width), dtype=torch.float32)
+
+    active_tok = 0
+    for b_idx, (_, ids, lab, cm) in enumerate(norm_items):
+        n = len(ids)
+        active_tok += n
+        input_ids[b_idx, :n] = torch.tensor(ids, dtype=torch.long)
+        attn_mask[b_idx, :n] = 1
+        labels[b_idx, :n] = torch.tensor(lab, dtype=torch.long)
+        comp_mask[b_idx, :n] = torch.tensor(cm, dtype=torch.float32)
+
+    if device is not None:
+        dev = torch.device(device)
+        input_ids = input_ids.to(dev)
+        attn_mask = attn_mask.to(dev)
+        labels = labels.to(dev)
+        comp_mask = comp_mask.to(dev)
+
+    alloc_tok = int(bsz * width)
+    return {
+        "batch_kind": "padded",
+        "input_ids": input_ids,
+        "attention_mask": attn_mask,
+        "labels": labels,
+        "completion_mask": comp_mask,
+        "n_samples": bsz,
+        "active_tokens": active_tok,
+        "allocated_tokens": alloc_tok,
+        "pad_tokens": int(alloc_tok - active_tok),
+        "pad_waste_pct": 100.0 * (1.0 - active_tok / max(1, alloc_tok)),
+    }
+
+
+def build_arm_epoch_steps(
+    sequences: Sequence[dict],
+    *,
+    arm: str,
+    seed: int = 0,
+    epoch: int = 0,
+    micro_batch_size: int = 8,
+    target_protocols_per_step: int = 16,
+    max_seq_len: int = 1024,
+    pack_seq_len: int = 2048,
+    max_packed_rows_per_micro: int = 2,
+    pad_token_id: int = 0,
+    mask_dtype: torch.dtype = torch.float32,
+) -> list[list[dict]]:
+    """Construct one epoch of optimizer steps (each step is a list of micro-batches for grad accumulation).
+
+    Matches effective protocol batch size (`~target_protocols_per_step`) across all 6 arms while
+    applying each arm's exact padding or packing strategy on CPU ahead of the GPU loop.
+    """
+    if arm not in PACKING_ARMS:
+        raise ValueError(f"Unknown arm {arm!r}; must be one of {PACKING_ARMS}")
+    if not sequences:
+        raise ValueError("build_arm_epoch_steps requires non-empty sequences")
+
+    n = len(sequences)
+    rng = random.Random(seed * 100_003 + epoch * 1_009 + 17)
+    order = list(range(n))
+    rng.shuffle(order)
+
+    # Truncate each sequence to max_seq_len first so individual item truncation is 100% identical across all 6 arms!
+    clipped = []
+    for idx in order:
+        it = sequences[idx]
+        ids = list(it["input_ids"])[-max_seq_len:]
+        cm = list(it["completion_mask"])[-len(ids) :]
+        clipped.append({"input_ids": ids, "completion_mask": cm})
+
+    if arm in ("naive_global_pad", "naive_dynamic_pad", "length_bucketed_pad"):
+        if arm == "length_bucketed_pad":
+            # Sort by length (with seeded tie-breaker), form homogeneous micro-batches, then shuffle micro-batches
+            indexed = list(enumerate(clipped))
+            indexed.sort(key=lambda pair: (len(pair[1]["input_ids"]), pair[0]))
+            sorted_seqs = [p[1] for p in indexed]
+            micro_chunks = [
+                sorted_seqs[i : i + micro_batch_size]
+                for i in range(0, n, micro_batch_size)
+            ]
+            rng.shuffle(micro_chunks)
+        else:
+            micro_chunks = [
+                clipped[i : i + micro_batch_size]
+                for i in range(0, n, micro_batch_size)
+            ]
+
+        fixed_len = max_seq_len if arm == "naive_global_pad" else None
+        micros = [
+            collate_padded_sequences(
+                ch,
+                pad_token_id=pad_token_id,
+                max_seq_len=max_seq_len,
+                fixed_length=fixed_len,
+            )
+            for ch in micro_chunks
+        ]
+        grad_accum = max(1, int(round(target_protocols_per_step / max(1, micro_batch_size))))
+        return [micros[i : i + grad_accum] for i in range(0, len(micros), grad_accum)]
+
+    # Packed / concatenated arms (`pack_seq_len=2048`)
+    eff_pack = max(pack_seq_len, max_seq_len)
+    lengths = [len(s["input_ids"]) for s in clipped]
+    if arm == "naive_concat_unmasked":
+        all_bins = sequential_concat_bins(lengths, max_tokens=eff_pack)
+        reset_pos = False
+        block_mask = False
+    else:
+        all_bins = optimized_best_fit_decreasing_bins(lengths, max_tokens=eff_pack)
+        rng.shuffle(all_bins)
+        reset_pos = True
+        block_mask = True
+
+    target_steps = max(1, math.ceil(n / max(1, target_protocols_per_step)))
+    bins_per_step = max(1, int(round(len(all_bins) / target_steps)))
+    steps: list[list[dict]] = []
+    for st_start in range(0, len(all_bins), bins_per_step):
+        step_bins = all_bins[st_start : st_start + bins_per_step]
+        micro_list: list[dict] = []
+        for mb_start in range(0, len(step_bins), max_packed_rows_per_micro):
+            sub_bins = step_bins[mb_start : mb_start + max_packed_rows_per_micro]
+            flat_seqs = [clipped[idx] for row in sub_bins for idx in row]
+            remapped_bins: list[list[int]] = []
+            cur_i = 0
+            for row in sub_bins:
+                remapped_bins.append(list(range(cur_i, cur_i + len(row))))
+                cur_i += len(row)
+            packed_mb = pack_token_sequences(
+                flat_seqs,
+                max_tokens=eff_pack,
+                pad_token_id=pad_token_id,
+                mask_dtype=mask_dtype,
+                reset_position_ids=reset_pos,
+                block_diagonal_mask=block_mask,
+                precomputed_bins=remapped_bins,
+            )
+            micro_list.append(packed_mb)
+        steps.append(micro_list)
+    return steps
 
 
 def _backbone_and_head(model):
@@ -197,6 +485,61 @@ def _backbone_and_head(model):
     return None, None
 
 
+def _per_sample_mean_loss(
+    per_tok_flat: torch.Tensor,
+    shift_seg_flat: torch.Tensor,
+    n_samples: int,
+) -> torch.Tensor:
+    """Equal-weight mean over active segments `0..n_samples-1` from 1D per-token NLLs."""
+    flat_nll = per_tok_flat.float()
+    valid = shift_seg_flat >= 0
+    sums = torch.zeros(n_samples, dtype=torch.float32, device=flat_nll.device)
+    counts = torch.zeros(n_samples, dtype=torch.float32, device=flat_nll.device)
+    if bool(valid.any()):
+        sums.scatter_add_(0, shift_seg_flat[valid], flat_nll[valid])
+        counts.scatter_add_(0, shift_seg_flat[valid], torch.ones_like(flat_nll[valid]))
+    active = counts > 0
+    return (sums[active] / counts[active]).mean() if bool(active.any()) else flat_nll.sum() * 0.0
+
+
+def padded_sft_loss(
+    model,
+    padded_batch: dict,
+    *,
+    token_level: bool = True,
+) -> tuple[torch.Tensor, dict]:
+    """Compute standard unpacked SFT cross-entropy on a `collate_padded_sequences` batch."""
+    out = model(
+        input_ids=padded_batch["input_ids"],
+        attention_mask=padded_batch["attention_mask"],
+        use_cache=False,
+    )
+    logits = out["logits"] if isinstance(out, dict) else out.logits
+    bsz, seq_len, vocab = logits.shape
+    shift_labels = padded_batch["labels"][:, 1:].contiguous()
+    if token_level:
+        if not bool((shift_labels != -100).any()):
+            return logits.sum() * 0.0, {"used_liger_ce": False}
+        loss = F.cross_entropy(
+            logits[:, :-1, :].reshape(-1, vocab).float(),
+            shift_labels.reshape(-1),
+            ignore_index=-100,
+            reduction="mean",
+        )
+        return loss, {"used_liger_ce": False}
+
+    per_tok = F.cross_entropy(
+        logits[:, :-1, :].reshape(-1, vocab).float(),
+        shift_labels.reshape(-1),
+        ignore_index=-100,
+        reduction="none",
+    ).view(bsz, seq_len - 1)
+    counts = (shift_labels != -100).sum(dim=1)
+    active = counts > 0
+    loss = (per_tok[active].sum(dim=1) / counts[active].float()).mean() if bool(active.any()) else per_tok.sum() * 0.0
+    return loss, {"used_liger_ce": False}
+
+
 def packed_sft_loss(
     model,
     packed_batch: dict,
@@ -204,7 +547,12 @@ def packed_sft_loss(
     use_liger_ce: bool = False,
     token_level: bool = True,
 ) -> tuple[torch.Tensor, dict]:
-    """Compute SFT masked cross-entropy on a `pack_token_sequences` batch (with optional Liger fused CE)."""
+    """Compute SFT masked cross-entropy on a `pack_token_sequences` batch (with optional Liger fused CE).
+
+    When `token_level=False` (`protocol_pack_seq_norm`), computes equal-weight per-protocol CE
+    (`mean_i mean_{t in C_i} NLL_{i,t}`), using `LigerFusedLinearCrossEntropyLoss(reduction='none')`
+    when `use_liger_ce=True` so full `(B*T, V)` FP32 logits are never materialized in HBM.
+    """
     from src.tasks.liger_kernels import fused_linear_cross_entropy
 
     input_ids = packed_batch["input_ids"]
@@ -212,12 +560,16 @@ def packed_sft_loss(
     attn_4d = packed_batch["attention_mask_4d"]
     labels = packed_batch["labels"]
     shift_labels = labels[:, 1:].contiguous()
+    block_diag = bool(packed_batch.get("block_diagonal_mask", True))
 
     param_dtype = next(model.parameters()).dtype
     if attn_4d.dtype != param_dtype and param_dtype in (torch.float16, torch.bfloat16, torch.float32):
-        attn_4d = build_block_causal_mask(packed_batch["segment_ids"], dtype=param_dtype)
+        if block_diag:
+            attn_4d = build_block_causal_mask(packed_batch["segment_ids"], dtype=param_dtype)
+        else:
+            attn_4d = build_unmasked_causal_mask(packed_batch["segment_ids"] >= 0, dtype=param_dtype)
 
-    if use_liger_ce and token_level:
+    if use_liger_ce:
         backbone, lm_head = _backbone_and_head(model)
         if backbone is not None and lm_head is not None:
             out_b = backbone(
@@ -228,12 +580,28 @@ def packed_sft_loss(
             )
             hidden = out_b[0] if isinstance(out_b, tuple) else out_b.last_hidden_state
             shift_hidden = hidden[:, :-1, :].contiguous().view(-1, hidden.shape[-1])
-            loss, used_liger = fused_linear_cross_entropy(
+            if token_level:
+                loss, used_liger = fused_linear_cross_entropy(
+                    shift_hidden,
+                    lm_head.weight,
+                    shift_labels.view(-1),
+                    lm_head.bias,
+                    reduction="mean",
+                    use_liger=True,
+                )
+                return loss, {"used_liger_ce": used_liger}
+            per_tok_flat, used_liger = fused_linear_cross_entropy(
                 shift_hidden,
                 lm_head.weight,
                 shift_labels.view(-1),
                 lm_head.bias,
+                reduction="none",
                 use_liger=True,
+            )
+            loss = _per_sample_mean_loss(
+                per_tok_flat,
+                packed_batch["shift_segment_ids"].reshape(-1),
+                int(packed_batch["n_samples"]),
             )
             return loss, {"used_liger_ce": used_liger}
 
@@ -256,20 +624,25 @@ def packed_sft_loss(
         denom = (shift_labels != -100).sum().clamp(min=1)
         return per_tok.sum() / denom, {"used_liger_ce": False}
 
-    # Per-sample mean then mean over samples
-    n_samples = int(packed_batch["n_samples"])
-    shift_seg = packed_batch["shift_segment_ids"]
-    flat_seg = shift_seg.reshape(-1)
-    flat_nll = per_tok.reshape(-1)
-    valid = flat_seg >= 0
-    sums = torch.zeros(n_samples, dtype=flat_nll.dtype, device=flat_nll.device)
-    counts = torch.zeros(n_samples, dtype=flat_nll.dtype, device=flat_nll.device)
-    if bool(valid.any()):
-        sums.scatter_add_(0, flat_seg[valid], flat_nll[valid])
-        counts.scatter_add_(0, flat_seg[valid], torch.ones_like(flat_nll[valid]))
-    active = counts > 0
-    loss = (sums[active] / counts[active]).mean() if bool(active.any()) else per_tok.sum() * 0.0
+    loss = _per_sample_mean_loss(
+        per_tok.reshape(-1),
+        packed_batch["shift_segment_ids"].reshape(-1),
+        int(packed_batch["n_samples"]),
+    )
     return loss, {"used_liger_ce": False}
+
+
+def arm_microbatch_loss(model, batch: dict, *, arm: str) -> tuple[torch.Tensor, dict]:
+    """Unified loss dispatcher across all 6 batching/packing arms."""
+    if arm in ("naive_global_pad", "naive_dynamic_pad", "length_bucketed_pad"):
+        return padded_sft_loss(model, batch, token_level=True)
+    if arm == "naive_concat_unmasked":
+        return packed_sft_loss(model, batch, use_liger_ce=False, token_level=True)
+    if arm == "protocol_pack_tok_norm":
+        return packed_sft_loss(model, batch, use_liger_ce=True, token_level=True)
+    if arm == "protocol_pack_seq_norm":
+        return packed_sft_loss(model, batch, use_liger_ce=True, token_level=False)
+    raise ValueError(f"Unknown arm {arm!r}")
 
 
 def packed_token_logprobs(model, packed_batch: dict) -> torch.Tensor:
@@ -278,8 +651,12 @@ def packed_token_logprobs(model, packed_batch: dict) -> torch.Tensor:
     pos_ids = packed_batch["position_ids"]
     param_dtype = next(model.parameters()).dtype
     attn_4d = packed_batch["attention_mask_4d"]
+    block_diag = bool(packed_batch.get("block_diagonal_mask", True))
     if attn_4d.dtype != param_dtype and param_dtype in (torch.float16, torch.bfloat16, torch.float32):
-        attn_4d = build_block_causal_mask(packed_batch["segment_ids"], dtype=param_dtype)
+        if block_diag:
+            attn_4d = build_block_causal_mask(packed_batch["segment_ids"], dtype=param_dtype)
+        else:
+            attn_4d = build_unmasked_causal_mask(packed_batch["segment_ids"] >= 0, dtype=param_dtype)
     out = model(
         input_ids=input_ids,
         attention_mask=attn_4d,

@@ -131,13 +131,21 @@ def fused_linear_cross_entropy(
     lm_head_bias: Optional[torch.Tensor] = None,
     *,
     ignore_index: int = -100,
+    reduction: str = "mean",
     use_liger: bool = True,
 ) -> tuple[torch.Tensor, bool]:
     """Compute cross-entropy from `(N, D)` hidden states and `(V, D)` `lm_head` weights.
 
-    Returns `(loss, used_liger_kernel)`. Falls back cleanly to standard `F.linear` + `F.cross_entropy`
-    on CPU or when `liger_kernel` is absent.
+    Supports `reduction` in `("mean", "sum", "none")`. When `reduction="none"`, returns a 1D per-token
+    loss tensor `(N,)` (`0.0` at `ignore_index`) without materializing full `(N, V)` FP32 logits on CUDA
+    when `liger_kernel` is installed. Falls back cleanly to standard `F.linear` + `F.cross_entropy` on CPU.
     """
+    if reduction not in ("mean", "sum", "none"):
+        raise ValueError(f"reduction must be 'mean', 'sum', or 'none', got {reduction!r}")
+
+    if reduction != "none" and not bool((target_ids_1d != ignore_index).any()):
+        return hidden_states_2d.sum() * 0.0, False
+
     if (
         use_liger
         and hidden_states_2d.is_cuda
@@ -147,7 +155,7 @@ def fused_linear_cross_entropy(
         try:
             from liger_kernel.transformers.fused_linear_cross_entropy import LigerFusedLinearCrossEntropyLoss
 
-            loss_fn = LigerFusedLinearCrossEntropyLoss(ignore_index=ignore_index, reduction="mean")
+            loss_fn = LigerFusedLinearCrossEntropyLoss(ignore_index=ignore_index, reduction=reduction)
             h_in = hidden_states_2d.to(lm_head_weight.dtype).contiguous()
             b_in = lm_head_bias.to(lm_head_weight.dtype).contiguous() if lm_head_bias is not None else None
             loss = loss_fn(lm_head_weight, h_in, target_ids_1d.contiguous(), b_in)
@@ -156,5 +164,5 @@ def fused_linear_cross_entropy(
             pass
 
     logits = F.linear(hidden_states_2d, lm_head_weight, lm_head_bias)
-    loss = F.cross_entropy(logits.float(), target_ids_1d, ignore_index=ignore_index, reduction="mean")
+    loss = F.cross_entropy(logits.float(), target_ids_1d, ignore_index=ignore_index, reduction=reduction)
     return loss, False
