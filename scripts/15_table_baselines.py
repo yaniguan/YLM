@@ -35,6 +35,7 @@ def main():
         "",
         "| Model | n | force MAE | force cos | dipole cos | rotation error (mean) |",
         "|---|---|---|---|---|---|",
+        "| Zero vector (always 0, unrotated / 32-rot) | - | 0.04175 / 0.0425 | undefined | undefined | 0.0e+00 |",
     ]
     rows = [
         ("Pipeline: rule parser -> atom index -> equivariant force model", [f"pipe_s{s}" for s in range(3)]),
@@ -89,7 +90,7 @@ def main():
             "",
             f"## Language-geometry interface generalization (`scripts/64_interface_generalization_study.py`, {n_ds} data seeds x {n_ms} model seeds)",
             "",
-            "All five interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits, evaluated on frozen held-out templates (`data/ood_templates_v1.json`). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items:",
+            "All five interfaces share the same frozen 60-epoch QM9 `Encoder` (`checkpoints/v0/ylm_matscibert_s0.pt`) and frozen `MiniLM-L6-v2` token embeddings on molecule-disjoint official `TensorQA-v0.1.0` GFN2-xTB splits, evaluated on frozen held-out templates (`data/ood_templates_v1.json`). Because unpacked `v0.1.0` carries forces only on asked target atoms (`57,211 / 356,749 = 16.0%`), `group_ood` covers net force on `2`–`3` `N/O/F` atoms of one element class (`147` two-atom and `9` three-atom masks per seed; `group_stats` in `results/interface_generalization/results.json`). Trivial `zero_vector` baseline MAEs are `0.03945`, `0.03945`, `0.04235`, and `0.04760` hartree/bohr across the four splits (`cosine = undefined`). Cells report mean cosine similarity and 95% bootstrap confidence intervals `[lo, hi]` over test items:",
         ]
         labels_ig = [
             ("Rule parser + O(3) executor (`rule_exec`)", "rule_exec"),
@@ -171,7 +172,64 @@ def main():
                 f"{lat[15][mname]:.2f} | {lat[64][mname]:.2f} | {lat[180][mname]:.2f} | {lat[400][mname]:.2f} |"
             )
 
-    open("results_baselines.md", "w", encoding="utf-8").write("\n".join(out) + "\n")
+    quad_runs = load([f"quad_s{s}" for s in range(3)])
+    if quad_runs:
+        out += [
+            "",
+            "## Quadrupole `l=2` (`2e`) symmetric traceless tensor (`scripts/52_train_quad_v1.py`, 8 rotations)",
+            "",
+            "| Model | n | `test` MAE | `test` cos | `test` rel RMSE | `test_heldout` cos | rotation error (mean) |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ]
+        for q_label, q_prefix in [
+            ("Equivariant `l=2` readout (`QuadModel`)", "quad"),
+            ("Scalar invariants -> MLP (no aug)", "quadsc"),
+            ("Scalar invariants -> MLP (rotation aug)", "quadsca"),
+        ]:
+            qrs = load([f"{q_prefix}_s{s}" for s in range(3)])
+            if not qrs:
+                continue
+            out.append(
+                f"| {q_label} | {len(qrs)} | {ms([r['test']['mae'] for r in qrs])} | "
+                f"{ms([r['test']['cosine'] for r in qrs])} | {ms([r['test']['rel_rmse'] for r in qrs])} | "
+                f"{ms([r['test_heldout']['cosine'] for r in qrs])} | "
+                f"{np.mean([r['test']['eq_err_mean'] for r in qrs]):.1e} |"
+            )
+
+    pol_runs = load([f"pol_s{s}" for s in range(3)])
+    if pol_runs:
+        out += [
+            "",
+            "## Polarizability `0e + 2e` tensor (`scripts/59_train_pol.py`, QM7b LR-CCSD/d-aug-cc-pVDZ, 3 seeds)",
+            "",
+            "| Program / Reference | Split | `pol_iso` MAE | `pol_aniso` MAE (cos) | `pol_dir` MAE | `pol_ind` MAE (cos) | O(3) rot / ref err |",
+            "|---|---|---:|---:|---:|---:|---:|",
+        ]
+        for sp_name in ("test", "test_heldout"):
+            for arm_key, arm_title in [
+                ("learned", "PolModel (`learned` program + `0e+2e`)"),
+                ("rule", "PolModel (`rule` parser + `0e+2e`)"),
+                ("oracle", "PolModel (`oracle` program + `0e+2e`)"),
+                ("b3lyp", "DFT reference (`B3LYP` tensor + `oracle`)"),
+            ]:
+                iso_m = ms([r[sp_name]["pol_iso"][arm_key]["mae"] for r in pol_runs])
+                ani_m = ms([r[sp_name]["pol_aniso"][arm_key]["mae"] for r in pol_runs])
+                ani_c = np.mean([r[sp_name]["pol_aniso"][arm_key]["cosine"] for r in pol_runs])
+                dir_m = ms([r[sp_name]["pol_dir"][arm_key]["mae"] for r in pol_runs])
+                ind_m = ms([r[sp_name]["pol_ind"][arm_key]["mae"] for r in pol_runs])
+                ind_c = np.mean([r[sp_name]["pol_ind"][arm_key]["cosine"] for r in pol_runs])
+                eq_str = (
+                    f"{np.mean([r[sp_name]['eq_err_rotation'] for r in pol_runs]):.1e} / "
+                    f"{np.mean([r[sp_name]['eq_err_reflection'] for r in pol_runs]):.1e}"
+                    if arm_key != "b3lyp"
+                    else "exact"
+                )
+                out.append(
+                    f"| {arm_title} | `{sp_name}` | {iso_m} | {ani_m} ({ani_c:.4f}) | "
+                    f"{dir_m} | {ind_m} ({ind_c:.4f}) | {eq_str} |"
+                )
+
+    open("results_baselines.md", "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
     print("\n".join(out))
 
 

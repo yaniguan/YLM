@@ -77,7 +77,19 @@ class HFTokenizer:
         return self.tok.encode(text, add_special_tokens=False)
 
     def decode(self, ids) -> str:
-        return self.tok.decode(list(ids), skip_special_tokens=True)
+        id_list = [int(i) for i in ids]
+        if self.vec_id is None or self.vec_id not in id_list:
+            return self.tok.decode(id_list, skip_special_tokens=True)
+        parts, buf = [], []
+        for tok_id in id_list:
+            if tok_id == self.vec_id:
+                parts.append(self.tok.decode(buf, skip_special_tokens=True))
+                parts.append(VEC_TOKEN)
+                buf = []
+            else:
+                buf.append(tok_id)
+        parts.append(self.tok.decode(buf, skip_special_tokens=True))
+        return "".join(parts)
 
 
 def get_tokenizer(model: str, *, with_vec_token: bool = False):

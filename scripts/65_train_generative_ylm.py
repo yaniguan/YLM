@@ -34,7 +34,7 @@ from src.tasks.common import (  # noqa: E402
     model_inputs,
     save_run_model,
 )
-from src.tasks.tokenizer import CharTokenizer, VEC_TOKEN  # noqa: E402
+from src.tasks.tokenizer import CharTokenizer, VEC_TOKEN, get_tokenizer  # noqa: E402
 from src.toolkit.ingest import AU_DIPOLE_TO_DEBYE, AU_FORCE_TO_EV_ANG  # noqa: E402
 from src.ylm_lm import YLMCausalLM, YLMConfig  # noqa: E402
 
@@ -89,10 +89,10 @@ def make_examples(labels, questions, split: str, limit: int, seed: int = 0) -> l
 
 
 @torch.no_grad()
-def evaluate_generative(model: YLMCausalLM, tok: CharTokenizer, eval_examples: list[Example], device: str = "cpu") -> dict:
+def evaluate_generative(model: YLMCausalLM, tok, eval_examples: list[Example], device: str = "cpu", max_new: int = 30) -> dict:
     model.eval()
     prompts = [Example([Seg(ex.meta["question"])], ex.geom) for ex in eval_examples]
-    decoded = decode_with_vectors(model, tok, prompts, max_new=30, batch_size=32, device=device)
+    decoded = decode_with_vectors(model, tok, prompts, max_new=max_new, batch_size=64, device=device)
 
     vec_rate = 0
     by_task = {"dipole": {"cos": [], "mae": []}, "force": {"cos": [], "mae": []}}
@@ -112,7 +112,7 @@ def evaluate_generative(model: YLMCausalLM, tok: CharTokenizer, eval_examples: l
     rot_errs, ref_errs = [], []
     sub = eval_examples[:16]
     p_base = [Example([Seg(ex.meta["question"])], ex.geom) for ex in sub]
-    d_base = decode_with_vectors(model, tok, p_base, max_new=30, batch_size=16, device=device)
+    d_base = decode_with_vectors(model, tok, p_base, max_new=max_new, batch_size=16, device=device)
     for _ in range(2):
         R = o3.rand_matrix().numpy().astype(np.float64)
         for sign, bucket in ((1.0, rot_errs), (-1.0, ref_errs)):
@@ -121,7 +121,7 @@ def evaluate_generative(model: YLMCausalLM, tok: CharTokenizer, eval_examples: l
                 Example([Seg(ex.meta["question"])], {"Z": ex.geom["Z"], "pos": ex.geom["pos"] @ Q.T})
                 for ex in sub
             ]
-            d_rot = decode_with_vectors(model, tok, p_rot, max_new=30, batch_size=16, device=device)
+            d_rot = decode_with_vectors(model, tok, p_rot, max_new=max_new, batch_size=16, device=device)
             for b0, br in zip(d_base, d_rot):
                 if b0["vectors"] and br["vectors"]:
                     v0 = np.asarray(b0["vectors"][0], dtype=np.float64)
@@ -282,6 +282,11 @@ def main():
     ap.add_argument("--questions", required=True)
     ap.add_argument("--v0-ckpt", default="checkpoints/v0/ylm_matscibert_s0.pt")
     ap.add_argument("--out-dir", default="checkpoints/generative_v0")
+    ap.add_argument("--lm", default="tiny", help="'tiny' (offline CharTokenizer) or 'hf:<model_id>' (e.g. hf:Qwen/Qwen2.5-0.5B)")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--bf16", action="store_true", help="Enable bfloat16 autocast during training forward pass")
+    ap.add_argument("--freeze-lm-below", type=int, default=0, help="Freeze HF decoder blocks below this layer index for fast/regularized fine-tuning")
+    ap.add_argument("--scratch-ckpt-dir", default="", help="Optional external scratch directory for large HF model.pt weights")
     ap.add_argument("--train-size", type=int, default=4800)
     ap.add_argument("--val-size", type=int, default=160)
     ap.add_argument("--test-size", type=int, default=200)
@@ -312,37 +317,71 @@ def main():
     test_ex = make_examples(labels, qs, "test", args.test_size, seed=args.seed + 2)
     print(f"Generative dataset: train={len(train_ex)} val={len(val_ex)} test={len(test_ex)}", flush=True)
 
-    tok = CharTokenizer()
-    cfg = YLMConfig(
-        mode="xattnA",
-        lm="tiny",
-        vocab_size=tok.vocab_size,
-        n_positions=256,
-        n_layer=3,
-        n_embd=256,
-        n_head=4,
-        bos_token_id=tok.bos_id,
-        eos_token_id=tok.eos_id,
-        encoder="small",
-        n_elements=100,
-        adapter_layers=[2],
-        vec_readout=True,
-        vec_token_id=tok.vec_id,
-        vec_loss_weight=0.5,
-        freeze_encoder=True,
-    )
+    device = args.device
+    tok = get_tokenizer(args.lm, with_vec_token=True)
+    if args.lm.startswith("hf:"):
+        default_adapters = [max(12, args.freeze_lm_below), 23] if "0.5B" in args.lm else None
+        cfg = YLMConfig(
+            mode="xattnA",
+            lm=args.lm,
+            bos_token_id=tok.bos_id,
+            eos_token_id=tok.eos_id,
+            encoder="small",
+            n_elements=100,
+            adapter_layers=default_adapters,
+            vec_readout=True,
+            vec_token_id=tok.vec_id,
+            vec_loss_weight=0.5,
+            freeze_encoder=True,
+        )
+    else:
+        cfg = YLMConfig(
+            mode="xattnA",
+            lm=args.lm,
+            vocab_size=tok.vocab_size,
+            n_positions=256,
+            n_layer=3,
+            n_embd=256,
+            n_head=4,
+            bos_token_id=tok.bos_id,
+            eos_token_id=tok.eos_id,
+            encoder="small",
+            n_elements=100,
+            adapter_layers=[2],
+            vec_readout=True,
+            vec_token_id=tok.vec_id,
+            vec_loss_weight=0.5,
+            freeze_encoder=True,
+        )
     model = YLMCausalLM(cfg)
+    if args.lm.startswith("hf:"):
+        model.lm.resize_token_embeddings(tok.vocab_size)
+        if args.freeze_lm_below > 0:
+            from src.ylm_lm import _decoder_layers
+            dec_layers = _decoder_layers(model.lm)
+            n_freeze = min(int(args.freeze_lm_below), len(dec_layers))
+            for blk in dec_layers[:n_freeze]:
+                for p in blk.parameters():
+                    p.requires_grad_(False)
+            model.lm.get_input_embeddings().register_forward_hook(lambda _m, _i, out: out.detach())
+        if device.startswith("cuda") and torch.cuda.is_available():
+            vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
+            if vram_gb < 24.0 and hasattr(model.lm, "gradient_checkpointing_enable"):
+                model.lm.gradient_checkpointing_enable()
+                model.lm.config.use_cache = False
     model.load_v0_encoder(args.v0_ckpt, freeze=True, load_cross_and_readout=True)
     with torch.no_grad():
         model.vec_head.weight.mul_(2.2)
     for adapter in model.adapters:
         adapter.gate.data.fill_(0.2)
-    # Pre-encode frozen 3D atom features on padded N=29 tensors once for fast CPU training
+    model = model.to(device)
+    # Pre-encode frozen 3D atom features on padded N=29 tensors once
     from src.ylm_lm import collate_geometry
 
     with torch.no_grad():
         all_geom = collate_geometry(
-            [ex.geom for ex in train_ex] + [{"Z": np.ones(29, dtype=np.int64), "pos": np.zeros((29, 3))}]
+            [ex.geom for ex in train_ex] + [{"Z": np.ones(29, dtype=np.int64), "pos": np.zeros((29, 3))}],
+            device=device,
         )
         x_chunks = []
         for s in range(0, len(train_ex), 128):
@@ -351,12 +390,26 @@ def main():
         train_x = torch.cat(x_chunks, dim=0)
         train_amask = all_geom["atom_mask"][:len(train_ex)]
 
-    trainable = [p for p in model.parameters() if p.requires_grad]
+    if args.lm.startswith("hf:"):
+        lm_params = [p for n, p in model.named_parameters() if p.requires_grad and n.startswith("lm.")]
+        head_params = [p for n, p in model.named_parameters() if p.requires_grad and not n.startswith("lm.")]
+        trainable = lm_params + head_params
+        opt = torch.optim.AdamW(
+            [
+                {"params": lm_params, "lr": min(args.lr, 8e-5)},
+                {"params": head_params, "lr": max(args.lr, 1e-3)},
+            ],
+            weight_decay=1e-4,
+        )
+    else:
+        trainable = [p for p in model.parameters() if p.requires_grad]
+        opt = torch.optim.AdamW(trainable, lr=args.lr, weight_decay=1e-4)
     print("Param counts:", model.param_counts(), "trainable:", sum(p.numel() for p in trainable), flush=True)
-    opt = torch.optim.AdamW(trainable, lr=args.lr, weight_decay=1e-4)
     total_steps = args.epochs * math.ceil(len(train_ex) / args.batch_size)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, total_steps), eta_min=args.lr * 0.1)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, total_steps), eta_min=1e-5)
 
+    use_bf16 = bool(args.bf16) or (device.startswith("cuda") and torch.cuda.is_bf16_supported())
+    max_new_tokens = 14 if args.lm.startswith("hf:") else 30
     best_score = -1e9
     best_sd = None
     for ep in range(args.epochs):
@@ -367,16 +420,19 @@ def main():
         for s in range(0, len(order), args.batch_size):
             batch_idx = order[s:s + args.batch_size]
             batch_ex = [train_ex[i] for i in batch_idx]
-            b = collate(batch_ex, tok, max_len=192, loss_kinds={"answer"}, need_geom=False)
-            b["labels"][b["input_ids"] == tok.eos_id] = tok.eos_id
-            vt = torch.tensor([ex.meta["vec_targets"][0] for ex in batch_ex], dtype=torch.float32)
-            idx_t = torch.tensor(batch_idx, dtype=torch.long)
+            b = collate(batch_ex, tok, max_len=192, loss_kinds={"answer"}, need_geom=False, device=device)
+            eos_pos = (b["input_ids"] == tok.eos_id) & (b["attention_mask"] == 1)
+            eos_pos[:, 0] = False
+            b["labels"][eos_pos] = tok.eos_id
+            vt = torch.tensor([ex.meta["vec_targets"][0] for ex in batch_ex], dtype=torch.float32, device=device)
+            idx_t = torch.tensor(batch_idx, dtype=torch.long, device=device)
             max_n = int(train_amask[idx_t].sum(dim=1).max().item())
             gf = (train_x[idx_t, :max_n], train_amask[idx_t, :max_n])
             mi = model_inputs(b)
             mi.pop("geom", None)
-            out = model(**mi, geom_feats=gf, vec_targets=vt)
-            loss = out["loss"]
+            with torch.autocast(device_type="cuda" if device.startswith("cuda") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
+                out = model(**mi, geom_feats=gf, vec_targets=vt)
+                loss = out["loss"]
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trainable, 2.0)
@@ -384,7 +440,7 @@ def main():
             sched.step()
             losses.append(float(loss.item()))
 
-        val_m = evaluate_generative(model, tok, val_ex[:80])
+        val_m = evaluate_generative(model, tok, val_ex[:80], device=device, max_new=max_new_tokens)
         score = val_m["vec_emission_rate"] + val_m["dipole"]["cosine"] + val_m["force"]["cosine"]
         print(
             f"epoch {ep:02d} | loss={np.mean(losses):.4f} | val vec_rate={val_m['vec_emission_rate']:.3f} "
@@ -393,29 +449,60 @@ def main():
         )
         if score > best_score:
             best_score = score
-            best_sd = {k: v.clone() for k, v in model.state_dict().items()}
+            best_sd = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
     assert best_sd is not None
-    model.load_state_dict(best_sd)
-    test_m = evaluate_generative(model, tok, test_ex)
+    model.load_state_dict({k: v.to(device) for k, v in best_sd.items()})
+    test_m = evaluate_generative(model, tok, test_ex, device=device, max_new=max_new_tokens)
     held_ex = make_examples(labels, qs, "test_heldout", args.test_size, seed=args.seed + 3)
-    held_m = evaluate_generative(model, tok, held_ex)
+    held_m = evaluate_generative(model, tok, held_ex, device=device, max_new=max_new_tokens)
 
     out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     trained_elements = sorted({int(z) for ex in train_ex for z in ex.geom["Z"].tolist() if int(z) > 0})
+    ckpt_target = Path(args.scratch_ckpt_dir) if args.scratch_ckpt_dir else out_dir
     save_run_model(
-        str(out_dir),
+        str(ckpt_target),
         model,
         {
             "model_cfg": cfg.to_dict(),
-            "args": {"arm": "xattnA_vec", "seed": args.seed, "epochs": args.epochs, "train_size": len(train_ex)},
+            "args": {
+                "arm": "xattnA_vec",
+                "lm": args.lm,
+                "freeze_lm_below": int(args.freeze_lm_below),
+                "seed": args.seed,
+                "epochs": args.epochs,
+                "train_size": len(train_ex),
+            },
             "units": {"dipole": "Debye", "force": "eV/A"},
             "trained_elements": trained_elements,
         },
     )
+    import hashlib
+    import platform
+    import socket
+    ckpt_sha = hashlib.sha256((ckpt_target / "model.pt").read_bytes()).hexdigest()
+    if device.startswith("cuda") and torch.cuda.is_available():
+        dev_name = torch.cuda.get_device_name(0)
+    else:
+        cpu_model = platform.processor() or "cpu"
+        try:
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("model name"):
+                    cpu_model = line.split(":", 1)[1].strip()
+                    break
+        except OSError:
+            pass
+        dev_name = f"{cpu_model} ({socket.gethostname()})"
     results = {
         "status": "MEASURED",
-        "checkpoint": str(out_dir).replace("\\", "/"),
+        "lm": args.lm,
+        "freeze_lm_below": int(args.freeze_lm_below),
+        "trainable_params": int(sum(p.numel() for p in trainable)),
+        "device": device,
+        "device_name": dev_name,
+        "checkpoint": str(ckpt_target).replace("\\", "/"),
+        "checkpoint_sha256": ckpt_sha,
         "param_counts": model.param_counts(),
         "adapter_gates": model.gates(),
         "test": test_m,

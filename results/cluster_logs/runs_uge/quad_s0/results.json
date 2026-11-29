@@ -1,0 +1,28 @@
+{
+  "args": {
+    "model": "quad",
+    "name": "quad_s0",
+    "epochs": 60,
+    "batch_size": 64,
+    "lr": 0.001,
+    "augment": false,
+    "eval_rotations": 8,
+    "max_steps": 0,
+    "test_limit": 0,
+    "seed": 0,
+    "device": null
+  },
+  "scale": 4.130239486694336,
+  "test": {
+    "mae": 0.40823913114265764,
+    "cosine": 0.9875290063548358,
+    "rel_rmse": 0.12820270116422205,
+    "eq_err_mean": 2.2139733838224436e-06
+  },
+  "test_heldout": {
+    "mae": 0.43452649748762273,
+    "cosine": 0.9875709494735342,
+    "rel_rmse": 0.13513161415797412,
+    "eq_err_mean": 2.204981632628168e-06
+  }
+}

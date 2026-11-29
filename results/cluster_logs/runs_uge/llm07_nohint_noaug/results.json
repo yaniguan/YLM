@@ -1,0 +1,53 @@
+{
+  "args": {
+    "llm": "Qwen/Qwen2.5-0.5B",
+    "name": "llm07_nohint_noaug",
+    "augment": false,
+    "epochs": 4,
+    "batch_size": 8,
+    "lr": 2e-05,
+    "head_lr": 0.0001,
+    "hint_atom": false,
+    "eval_rotations": 8,
+    "val_size": 2000,
+    "seed": 0,
+    "max_steps": 0,
+    "test_limit": 0
+  },
+  "scale": [
+    0.8147165179252625,
+    0.060388702899217606
+  ],
+  "test": {
+    "dipole": {
+      "mae": 0.5180833602789057,
+      "mae_orig_frame": 0.426057219288658,
+      "cosine": 0.43468912415395355,
+      "eq_err_mean": 1.2417428510786368,
+      "eq_err_max": 17.77430534362793
+    },
+    "force": {
+      "mae": 0.0425020526287208,
+      "mae_orig_frame": 0.04175228629172798,
+      "cosine": -0.0006431972773002243,
+      "eq_err_mean": 1.7124141674087014,
+      "eq_err_max": 43.11808776855469
+    }
+  },
+  "test_heldout": {
+    "dipole": {
+      "mae": 0.5172360688190619,
+      "mae_orig_frame": 0.4262111509661495,
+      "cosine": 0.43697596976764136,
+      "eq_err_mean": 1.2393783868391375,
+      "eq_err_max": 17.573287963867188
+    },
+    "force": {
+      "mae": 0.042501933850352606,
+      "mae_orig_frame": 0.0417538046547006,
+      "cosine": -0.0011061127492352422,
+      "eq_err_mean": 1.7282246148992937,
+      "eq_err_max": 32.9525260925293
+    }
+  }
+}

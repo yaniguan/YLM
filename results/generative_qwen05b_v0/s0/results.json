@@ -1,0 +1,128 @@
+{
+  "status": "MEASURED",
+  "lm": "hf:Qwen/Qwen2.5-0.5B",
+  "freeze_lm_below": 20,
+  "trainable_params": 196224050,
+  "device": "cpu",
+  "device_name": "AMD EPYC 9634 84-Core Processor (g19)",
+  "checkpoint": "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/qwen05b_vec_ckpt_s0",
+  "checkpoint_sha256": "027f6cd3f9c7d4d08017f8c8a0b0c2c2bc19f6e6edf482e2ffc63d35eaa46365",
+  "param_counts": {
+    "lm": 493790848,
+    "lm_non_embedding": 357898112,
+    "encoder": 161984,
+    "adapters": 606978,
+    "prefix_projector": 0,
+    "vec_readout": 73584,
+    "geometry_pathway": 842546,
+    "total": 494633394
+  },
+  "adapter_gates": [
+    0.1099436953663826,
+    0.1880277842283249
+  ],
+  "test": {
+    "n_eval": 200,
+    "vec_emission_rate": 1.0,
+    "dipole": {
+      "cosine": 0.979,
+      "mae_debye": 0.2447,
+      "zero_vector_mae_debye": 1.4428,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "force": {
+      "cosine": 0.4457,
+      "mae_ev_ang": 1.7019,
+      "zero_vector_mae_ev_ang": 2.05,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "zero_vector": {
+      "dipole": {
+        "mae_debye": 1.4428,
+        "cosine": "undefined",
+        "n": 100
+      },
+      "force": {
+        "mae_ev_ang": 2.05,
+        "cosine": "undefined",
+        "n": 100
+      }
+    },
+    "o3_equivariance": {
+      "mean_rotation_rel_err": 2.435202927386084e-06,
+      "mean_reflection_rel_err": 2.435202927386084e-06
+    },
+    "sample_generations": [
+      {
+        "question": "Which way does the dipole point, and how strong is it?",
+        "generated": " -> dipole  Debye"
+      },
+      {
+        "question": "Predict the electric dipole moment.",
+        "generated": " -> dipole  Debye"
+      },
+      {
+        "question": "What is the force on the oxygen atom bonded to one carbon?",
+        "generated": " -> force (O)  eV/A"
+      },
+      {
+        "question": "Predict the electric dipole moment.",
+        "generated": " -> dipole  Debye"
+      }
+    ]
+  },
+  "test_heldout": {
+    "n_eval": 200,
+    "vec_emission_rate": 1.0,
+    "dipole": {
+      "cosine": 0.9569,
+      "mae_debye": 0.2387,
+      "zero_vector_mae_debye": 1.4817,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "force": {
+      "cosine": 0.5222,
+      "mae_ev_ang": 1.8102,
+      "zero_vector_mae_ev_ang": 2.1998,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "zero_vector": {
+      "dipole": {
+        "mae_debye": 1.4817,
+        "cosine": "undefined",
+        "n": 100
+      },
+      "force": {
+        "mae_ev_ang": 2.1998,
+        "cosine": "undefined",
+        "n": 100
+      }
+    },
+    "o3_equivariance": {
+      "mean_rotation_rel_err": 2.1071222533469475e-06,
+      "mean_reflection_rel_err": 2.1071222533469475e-06
+    },
+    "sample_generations": [
+      {
+        "question": "Report the total dipole of the structure.",
+        "generated": " -> dipole  Debye"
+      },
+      {
+        "question": "Report the net force on the carbon atom bonded to one hydrogen and three carbons.",
+        "generated": " -> force (C)  eV/A"
+      },
+      {
+        "question": "Report the net force on the oxygen atom bonded to one hydrogen and one carbon.",
+        "generated": " -> force (O)  eV/A"
+      },
+      {
+        "question": "Report the total dipole of the structure.",
+        "generated": " -> dipole  Debye"
+      }
+    ]
+  }
+}

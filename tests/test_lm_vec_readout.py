@@ -106,3 +106,28 @@ def test_joint_loss_gradients_and_decode_with_vectors():
     v2 = torch.tensor(d2["vectors"][0])
     assert v1.norm() > 1e-4
     torch.testing.assert_close(v2, v1 @ R.T, atol=2e-5, rtol=2e-5)
+
+
+def test_hf_tokenizer_decode_preserves_vec_token_while_stripping_other_specials():
+    from src.tasks.tokenizer import HFTokenizer
+
+    class _DummyBackendTok:
+        eos_token_id = 2
+        bos_token_id = 1
+        pad_token_id = 0
+
+        def __len__(self):
+            return 10
+
+        def decode(self, ids, skip_special_tokens=True):
+            vocab = {4: " -> dipole ", 5: " Debye"}
+            return "".join(vocab.get(i, "") for i in ids if not (skip_special_tokens and i in (0, 1, 2, 9)))
+
+    hf_tok = HFTokenizer.__new__(HFTokenizer)
+    hf_tok.tok = _DummyBackendTok()
+    hf_tok.vec_id = 9
+    hf_tok.eos_id = 2
+    hf_tok.bos_id = 1
+    hf_tok.pad_id = 0
+    assert hf_tok.decode([1, 4, 9, 5, 2, 0]) == f" -> dipole {VEC_TOKEN} Debye"
+
