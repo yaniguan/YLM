@@ -185,24 +185,6 @@ def test_07_make_table_handles_multiseed_fractions_and_ignores_b_c(tmp_path: Pat
             assert "±" in matching[0]
 
 
-def test_08_analyze_sample_efficiency_multiseed(tmp_path: Path):
-    pytest.importorskip("matplotlib")
-    mod08 = _load_script("scripts/08_analyze.py", "analyze_08")
-    extra = tmp_path / "extra_runs"
-    for seed in (1, 2):
-        for frac in (0.03, 0.1, 0.3):
-            for text in ("minilm", "matscibert", "taskid"):
-                _write_run(extra, f"frac_{text}_f{frac}_s{seed}", text=text, option="A", seed=seed, train_fraction=frac)
-        _write_run(extra, f"v0_optB_minilm_s{seed}", text="minilm", option="B", seed=seed)
-
-    plot_dir = tmp_path / "analysis_out"
-    plot_dir.mkdir()
-    slurm_dir = REPO_ROOT / "results" / "cluster_logs" / "runs_slurm"
-    mod08.sample_efficiency([str(slurm_dir), str(extra)], str(plot_dir))
-    assert (plot_dir / "sample_efficiency.png").exists()
-    assert (plot_dir / "sample_efficiency.png").stat().st_size > 5000
-
-
 def test_ylm_train_notebook_syntax_and_v0_defaults():
     nb_path = REPO_ROOT / "colab" / "ylm_train.ipynb"
     nb = json.loads(nb_path.read_text(encoding="utf-8"))

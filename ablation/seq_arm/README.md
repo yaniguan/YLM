@@ -28,9 +28,9 @@ Under `mixed_bpe_plus_1nt` tokenization (`83`–`766` tokens/item):
 - Length-bucketed batching (`bs=16`) cuts waste to **10.4%**.
 - First-fit-decreasing sequence packing (`cap=1024`) cuts waste to **4.6%** (`44` packed bins).
 
-## Real Hoffman2 GPU training study (`lab/protocol_packing_study.py`, 3 seeds)
+## Real GPU training study (`lab/protocol_packing_study.py`, 3 seeds)
 
-Beyond static token-waste counts, [`lab/protocol_packing_study.py`](../../lab/protocol_packing_study.py) trains `Qwen/Qwen3-0.6B` (`BF16`, LoRA `r=16`, `max_seq_len=1024`, `pack_seq_len=2048`) across `3` seeds (`[0, 1, 2]`) on UCLA Hoffman2 (`NVIDIA A100-SXM4-40GB`, `PyTorch 2.11.0+cu128`) over scenario-disjoint `train / val / test` splits (`30` train / `10` val / `20` held-out test scenarios; `0` scenario overlap; full multi-suite tables in [`lab/results/protocol_packing_vs_padding.md`](../../lab/results/protocol_packing_vs_padding.md)):
+Beyond static token-waste counts, [`lab/protocol_packing_study.py`](https://github.com/yaniguan/YLM/blob/archive/pre-slim-2026-12/lab/protocol_packing_study.py) trains `Qwen/Qwen3-0.6B` (`BF16`, LoRA `r=16`, `max_seq_len=1024`, `pack_seq_len=2048`) across `3` seeds (`[0, 1, 2]`) on one GPU (`NVIDIA A100-SXM4-40GB`, `PyTorch 2.11.0+cu128`) over scenario-disjoint `train / val / test` splits (`30` train / `10` val / `20` held-out test scenarios; `0` scenario overlap; full multi-suite tables in [`lab/results/protocol_packing_vs_padding.md`](https://github.com/yaniguan/YLM/blob/archive/pre-slim-2026-12/lab/results/protocol_packing_vs_padding.md)):
 
 | Batching / Packing Arm (`Qwen3-0.6B`, 5 epochs, `A100-40GB`) | Pad waste `%` | Real `tok/s` | Peak VRAM (`GB`) | Useful MFU `%` | Iso-Epoch Test Acc / NLL | Iso-Wall-Clock Epochs | Iso-Wall-Clock Test Acc / NLL |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -45,4 +45,4 @@ Key findings on `seq_arm` (and pooled multi-suite curriculum on `NVIDIA L40S` wi
 - **5.5x lower peak VRAM & 3.0x higher real `tok/s`**: `protocol_pack_tok_norm` and `protocol_pack_seq_norm` eliminate the `83.6%` BPE padding waste of `naive_global_pad`, cutting peak GPU memory from `37.55 GB` to **`6.81 GB`** (`-81.9%`) and lifting `real tok/s` from `2,466` to `7,332`. Under **Iso-Wall-Clock GPU Time**, `naive_global_pad` finishes only `2.14` epochs (`55.0%` acc, `0.066` NLL, `pam` dropping `100.0% -> 66.7%`).
 - **Cross-protocol leakage penalty**: `naive_concat_unmasked` degrades Iso-Epoch `seq_arm` test NLL (`0.053 -> 0.057`), and on the heterogeneous `Qwen3-1.7B` pooled curriculum (`NVIDIA L40S`) drops `seq_arm` held-out accuracy by **`-8.9 pp`** (`56.1% -> 47.2%`, with `pam` collapsing `77.8% -> 52.8%`).
 
-See [`LITERATURE.md`](LITERATURE.md) for audited DNA/RNA foundation model sizes and licenses, [`results/padding_stats.md`](results/padding_stats.md) for both `1nt` and `6-mer` static tables, and [`lab/results/protocol_packing_vs_padding.md`](../../lab/results/protocol_packing_vs_padding.md) for all 5 family breakdowns across `Qwen3-0.6B` and `Qwen3-1.7B`.
+See [`LITERATURE.md`](LITERATURE.md) for audited DNA/RNA foundation model sizes and licenses, [`results/padding_stats.md`](results/padding_stats.md) for both `1nt` and `6-mer` static tables, and [`lab/results/protocol_packing_vs_padding.md`](https://github.com/yaniguan/YLM/blob/archive/pre-slim-2026-12/lab/results/protocol_packing_vs_padding.md) for all 5 family breakdowns across `Qwen3-0.6B` and `Qwen3-1.7B`.

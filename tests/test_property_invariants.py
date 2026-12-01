@@ -14,8 +14,6 @@ The bug catalog behind these tests is in docs/BUG_CLASSES.md.
 from __future__ import annotations
 
 import copy
-import importlib.util
-import json
 import os
 import zlib
 from pathlib import Path
@@ -40,7 +38,7 @@ from src.tasks.packing import (
     padded_sft_loss,
     sequential_concat_bins,
 )
-from src.tensor_readout import check_quadrupole_matrix, quadrupole_error, quadrupole_loss, rotate_matrix, split_rows
+from src.tensor_readout import check_quadrupole_matrix, quadrupole_error, quadrupole_loss, rotate_matrix
 from src.toolkit.probe import DEFAULT_QM9_TRAINED_ELEMENTS, _check_and_prepare_elements, _deterministic_token_states
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -74,58 +72,6 @@ def rand_traceless(rng, scale):
 
 
 # ---------------------------------------------------------------- splits (#20 / #21 tensor readout, issue #42)
-
-def _train_quad_script():
-    spec = importlib.util.spec_from_file_location("train_quad_prop", REPO_ROOT / "scripts" / "16_train_quad.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_quadrupole_splits_never_leak_unsplit_molecules(tmp_path):
-    """Bug class: molecules with no question split silently used for training or test
-    (16_train_quad.py fix in the tensor-readout PR #20 follow-up).
-
-    Rule: every row lands in exactly one of train/val/test or is dropped; a row is in split S
-    only if its molecule has question split S (test_heldout never counts); the dropped count
-    equals the rows whose molecule has no train/val/test question; without a question file
-    the mod-10 rule is used and nothing is dropped.
-    Inputs: 0-80 random molecule ids (duplicates allowed) up to 10^6, question files that
-    cover a random subset with random splits, extra test_heldout rows, and ids that only
-    appear in test_heldout.
-    """
-    module = _train_quad_script()
-    for label, rng in cases("quad_splits"):
-        mols = rng.integers(0, 10**6, size=int(rng.integers(0, 81)))
-        uniq = sorted(set(mols.tolist()))
-        questions, truth = [], {}
-        for m in uniq:
-            r = rng.random()
-            if r < 0.7:
-                s = str(rng.choice(["train", "val", "test"]))
-                truth[m] = s
-                questions.append({"mol": int(m), "split": s})
-            if r > 0.6:
-                questions.append({"mol": int(m), "split": "test_heldout"})
-        for _ in range(int(rng.integers(0, 5))):
-            questions.append({"mol": int(rng.integers(10**6, 2 * 10**6)), "split": "train"})
-        order = rng.permutation(len(questions))
-        path = tmp_path / f"q_{label.split('seed=')[1].rstrip(']')}.json"
-        path.write_text(json.dumps([questions[i] for i in order]))
-        rows, dropped = module.splits_from_questions(torch.as_tensor(mols, dtype=torch.long), str(path))
-        seen = set()
-        for name, idx in rows.items():
-            for r in idx.tolist():
-                assert r not in seen, f"{label}: row {r} in two splits"
-                seen.add(r)
-                assert truth.get(int(mols[r])) == name, f"{label}: mol {mols[r]} in {name}"
-        assert dropped == sum(1 for m in mols.tolist() if m not in truth), label
-        assert len(seen) + dropped == len(mols), label
-        rows2, dropped2 = module.splits_from_questions(torch.as_tensor(mols, dtype=torch.long), str(tmp_path / "missing.json"))
-        assert dropped2 == 0, label
-        ref = split_rows(torch.as_tensor(mols, dtype=torch.long))
-        for name in ("train", "val", "test"):
-            assert torch.equal(rows2[name], ref[name]), label
 
 
 # ---------------------------------------------------------------- untrained elements (#121) and text fallback (#118)

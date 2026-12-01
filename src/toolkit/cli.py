@@ -12,15 +12,8 @@ from src.toolkit.hf_export import export_tensorqa_hf
 from src.toolkit.ingest import build_solvation_cluster, load_trajectory
 from src.toolkit.md_hooks import LiveReactionMonitor, plot_reaction_timeline
 from src.toolkit.mlip_md import MLIPTrajectoryRunner, TorchMLIPForceProvider
-from src.toolkit.ouroboros_bridge import (
-    load_any_ouroboros_input,
-    ouroboros_frames_to_universe_records,
-    probe_ouroboros_structures,
-)
-from src.toolkit.physics_audit import run_physics_compliance_audit
 from src.toolkit.posttrain import run_posttrain
 from src.toolkit.probe import YLMProbe, verify_o3_equivariance
-from src.toolkit.server import create_studio_server
 
 
 def _add_probe_runtime_flags(parser: argparse.ArgumentParser) -> None:
@@ -163,33 +156,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--ckpt")
     _add_probe_runtime_flags(p_ver)
 
-    # ylm audit-physics
-    p_aud = sub.add_parser(
-        "audit-physics",
-        help="Check 8 basic physics rules (move, spin, mirror, atom order, 3x3 matrix, symmetry zeros, F=-dE/dx, crystal box)",
-    )
-    p_aud.add_argument(
-        "structure",
-        nargs="?",
-        default="r_fec_chiral",
-        help="Builtin preset (r_fec_chiral, water_c2v, trans_difluoroethene_c2h, lifepo4_pbc_crystal, ...) or structure/SMILES",
-    )
-    p_aud.add_argument("--question", default="What is the 3D molecular dipole moment vector?")
-    p_aud.add_argument("--precision", choices=["float64", "float32"], default="float64")
-    p_aud.add_argument("--rotations", type=int, default=8)
-    p_aud.add_argument("--ckpt")
-    p_aud.add_argument("--device", default="cpu")
-    p_aud.add_argument("--json", help="Write full structured audit report JSON to this path")
-    _add_probe_runtime_flags(p_aud)
-
-    # ylm serve
-    p_srv = sub.add_parser("serve", help="Launch local interactive YLM Directional Chemistry Studio in browser")
-    p_srv.add_argument("--host", default="127.0.0.1")
-    p_srv.add_argument("--port", type=int, default=8765)
-    p_srv.add_argument("--ckpt")
-    p_srv.add_argument("--device", default="cpu")
-    _add_probe_runtime_flags(p_srv)
-
     # ylm export-hf
     p_hf = sub.add_parser("export-hf", help="Export TensorQA JSON/pickle files into a Hugging Face Dataset directory")
     p_hf.add_argument("--labels", default="data/qm9_xtb.pkl", help="Path to qm9_xtb.pkl")
@@ -214,29 +180,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_md.add_argument("--plot", help="Write SVG/PNG reaction timeline plot")
     p_md.add_argument("--html", help="Write interactive 3D HTML trajectory report")
     _add_probe_runtime_flags(p_md)
-
-    # ylm from-ouroboros
-    p_ob = sub.add_parser(
-        "from-ouroboros",
-        help="Link yaniguan/ouroboros-ocsr (.extxyz, .manifest.jsonl, predictions.csv, image, or stereo SMILES) to YLM",
-    )
-    p_ob.add_argument("source", help="Path to Ouroboros .extxyz / .manifest.jsonl / predictions.csv / image or stereo SMILES")
-    p_ob.add_argument("--question", default="What is the 3D molecular dipole vector?", help="Directional question for YLMProbe")
-    p_ob.add_argument("--manifest", help="Optional explicit path to <stem>.manifest.jsonl")
-    p_ob.add_argument("--ouroboros-repo", help="Optional local path to yaniguan/ouroboros-ocsr clone")
-    p_ob.add_argument("--ouroboros-ckpt", help="Optional Ouroboros OCSR checkpoint when input is a 2D image")
-    p_ob.add_argument("--only-accepted", action="store_true", help="Filter out rejected Arm A+C OCSR abstentions")
-    p_ob.add_argument("--min-margin", type=float, help="Minimum Ouroboros confidence margin threshold")
-    p_ob.add_argument("--lot", default="wb97m", help="Level-of-Theory tag when exporting UniverseRecord JSONL")
-    p_ob.add_argument("--out-universe-jsonl", help="Export leak-free multi-task UniverseRecord JSONL dataset")
-    p_ob.add_argument("--ckpt", help="YLM checkpoint (.pt) or YLMCausalLM run dir")
-    p_ob.add_argument("--mace", help="Mount pretrained MACE backbone")
-    p_ob.add_argument("--nequip", help="Mount compiled NequIP/Allegro backbone")
-    p_ob.add_argument("--device", default="cpu")
-    p_ob.add_argument("--verify-o3", action="store_true")
-    p_ob.add_argument("--html", help="Write interactive 3D HTML report for the first conformer")
-    p_ob.add_argument("--json", help="Write full structured JSON summary across all conformers")
-    _add_probe_runtime_flags(p_ob)
 
     return p
 
@@ -385,54 +328,7 @@ def _run_command(args: argparse.Namespace) -> int:
         }, indent=2))
         return 0 if chk.passed else 1
 
-    if args.command == "audit-physics":
-        probe = _load_probe(
-            args.ckpt,
-            args.device,
-            allow_download=args.allow_download,
-            allow_text_fallback=args.allow_text_fallback,
-            strict_elements=args.strict_elements,
-        )
-        audit = run_physics_compliance_audit(
-            frame_or_source=args.structure,
-            question=args.question,
-            precision=args.precision,
-            n_rotations=args.rotations,
-            probe=probe,
-        )
-        if args.json:
-            jp = Path(args.json)
-            jp.parent.mkdir(parents=True, exist_ok=True)
-            jp.write_text(json.dumps(audit, indent=2), encoding="utf-8")
-        print(f"=== YLM 8-Law Physics Compliance Audit ({audit['preset_title']} | {audit['precision']}) ===")
-        for law in audit["laws"]:
-            tag = "PASS" if law["passed"] else "FAIL"
-            print(f"  [{tag}] {law['name']:<72} err={law['ylm_error']:.2e} (tol={law['tolerance']:.1e})")
-        v0 = audit["v0_probe_check"]
-        print(
-            f"  [{'PASS' if v0['passed'] else 'FAIL'}] Shipped YLMProbe ({v0['engine']}) O(3) symmetry check only"
-            f"                     vec_err={v0['vector_equivariance_error']:.2e}"
-        )
-        print(f"Overall: {audit['passed_count']}/{audit['total_laws']} laws passed | passed_all={audit['passed_all']}")
-        return 0 if audit["passed_all"] else 1
 
-    if args.command == "serve":
-        probe = _load_probe(
-            args.ckpt,
-            args.device,
-            allow_download=args.allow_download,
-            allow_text_fallback=args.allow_text_fallback,
-            strict_elements=args.strict_elements,
-        )
-        srv = create_studio_server(probe=probe, host=args.host, port=args.port)
-        print(f"YLM Studio listening on http://{args.host}:{args.port} (Ctrl+C to stop)")
-        try:
-            srv.serve_forever()
-        except KeyboardInterrupt:
-            pass
-        finally:
-            srv.server_close()
-        return 0
 
     if args.command == "export-hf":
         summary = export_tensorqa_hf(
@@ -475,74 +371,6 @@ def _run_command(args: argparse.Namespace) -> int:
         print(json.dumps(md_res.to_summary_dict(), indent=2))
         return 0
 
-    if args.command == "from-ouroboros":
-        probe = _load_probe(
-            args.ckpt,
-            args.device,
-            mace=args.mace,
-            nequip=args.nequip,
-            allow_download=args.allow_download,
-            allow_text_fallback=args.allow_text_fallback,
-            strict_elements=args.strict_elements,
-        )
-        frames = load_any_ouroboros_input(
-            args.source,
-            manifest_path=args.manifest,
-            ouroboros_repo=args.ouroboros_repo,
-            ouroboros_ckpt=args.ouroboros_ckpt,
-            only_stereo_ok=True,
-            only_accepted=args.only_accepted,
-            min_margin=args.min_margin,
-            device=args.device,
-        )
-        n_universe_rows = 0
-        if args.out_universe_jsonl:
-            recs = ouroboros_frames_to_universe_records(frames, lot=args.lot)
-            out_u = Path(args.out_universe_jsonl)
-            out_u.parent.mkdir(parents=True, exist_ok=True)
-            out_u.write_text("\n".join(r.to_json() for r in recs) + ("\n" if recs else ""), encoding="utf-8")
-            n_universe_rows = len(recs)
-
-        results = probe_ouroboros_structures(
-            args.source,
-            args.question,
-            probe=probe,
-            manifest_path=args.manifest,
-            ouroboros_repo=args.ouroboros_repo,
-            ouroboros_ckpt=args.ouroboros_ckpt,
-            only_stereo_ok=True,
-            only_accepted=args.only_accepted,
-            min_margin=args.min_margin,
-            verify_o3=args.verify_o3,
-        )
-        if args.html and results:
-            results[0].to_html(args.html)
-        ob_warnings = list(dict.fromkeys(w for r in results for w in r.warnings))
-        ob_degraded = bool(any(r.degraded or r.warnings for r in results))
-        _emit_warnings(ob_warnings)
-        summary = {
-            "n_conformers_loaded": len(results),
-            "n_universe_records_exported": n_universe_rows,
-            "universe_jsonl": args.out_universe_jsonl,
-            "degraded": ob_degraded,
-            "warnings": ob_warnings,
-            "results": [r.to_dict() for r in results],
-        }
-        if args.json:
-            jp = Path(args.json)
-            jp.parent.mkdir(parents=True, exist_ok=True)
-            jp.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        print(json.dumps({
-            "n_conformers_loaded": len(results),
-            "n_universe_records_exported": n_universe_rows,
-            "first_answer": results[0].answer if results else None,
-            "first_domain_summary": results[0].domain_summary if results else None,
-            "degraded": ob_degraded,
-            "warnings": ob_warnings,
-            "html": args.html,
-            "universe_jsonl": args.out_universe_jsonl,
-        }, indent=2))
-        return 0
 
     return 1
 

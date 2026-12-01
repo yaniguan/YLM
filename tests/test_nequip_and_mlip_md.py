@@ -9,8 +9,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from src.model import YLM
-from src.nequip_backbone import NequIPEncoder, load_nequip_model
+from src.nequip_backbone import NequIPEncoder
 from src.toolkit.cli import main as cli_main
 from src.toolkit.ingest import ANGSTROM_TO_BOHR, StructureFrame
 from src.toolkit.mlip_md import (
@@ -20,8 +19,6 @@ from src.toolkit.mlip_md import (
     build_openmm_mlip_simulation,
 )
 from src.toolkit.probe import YLMProbe
-from src.universe_fm import YLMUniverseModel
-from src.ylm_lm import YLMCausalLM, YLMConfig
 
 
 class _DummyNequIPGraphModule(nn.Module):
@@ -180,70 +177,6 @@ def test_nequip_encoder_molecule_and_pbc_exact_o3_equivariance():
     y_expected = y0 @ D_mat.T
     rel_err = (y_rot - y_expected).norm() / y0.norm().clamp(min=1e-12)
     assert float(rel_err.detach().item()) < 1e-10
-
-
-def test_torchscript_deployed_nequip_file_and_ylm_integrations(tmp_path: Path):
-    torch.manual_seed(11)
-    scripted = torch.jit.script(_ScriptableDeployedNequIP().double())
-    ckpt_path = tmp_path / "allegro_deployed.pth"
-    extra = {
-        "r_max": b"5.0",
-        "type_names": b"H C N O",
-        "nequip_version": b"0.6.1",
-    }
-    torch.jit.save(scripted, str(ckpt_path), _extra_files=extra)
-
-    loaded_model, meta = load_nequip_model(f"allegro:{ckpt_path}")
-    assert meta["type_names"] == "H C N O"
-    assert float(meta["r_max"]) == pytest.approx(5.0)
-    assert isinstance(loaded_model, torch.jit.ScriptModule)
-
-    # Mount into YLM, YLMUniverseModel, YLMCausalLM, and YLMProbe
-    ylm = YLM.from_nequip(text_dim=32, backbone=f"nequip:{ckpt_path}", option="C", c_tp_mode="channelwise").double().eval()
-    Z = torch.tensor([[8, 1, 1]], dtype=torch.long)
-    pos = torch.tensor([[[0.0, 0.0, 0.2], [0.0, 1.4, -0.8], [0.0, -1.4, -0.8]]], dtype=torch.float64)
-    amask = torch.ones((1, 3), dtype=torch.bool)
-    txt = torch.randn(1, 5, 32, dtype=torch.float64)
-    tmask = torch.ones((1, 5), dtype=torch.bool)
-    task = torch.tensor([1], dtype=torch.long)
-
-    R = _random_improper_o3(seed=43)
-    v0, a0 = ylm(Z, pos, amask, txt, tmask, task)
-    vr, ar = ylm(Z, pos @ R.T, amask, txt, tmask, task)
-    assert float((vr - v0 @ R.T).detach().norm().item()) < 1e-10
-    assert float((ar - a0).detach().abs().max().item()) < 1e-10
-
-    uni = YLMUniverseModel.from_nequip(text_dim=32, backbone=f"nequip:{ckpt_path}").double().eval()
-    u0 = uni(Z, pos, amask, txt, tmask)
-    ur = uni(Z, pos @ R.T, amask, txt, tmask)
-    assert float((ur["scalar"] - u0["scalar"]).detach().abs().max().item()) < 1e-10
-    assert float((ur["vector"] - u0["vector"] @ R.T).detach().norm().item()) < 1e-10
-    assert float((ur["tensor"] - (R @ u0["tensor"] @ R.T)).norm()) < 1e-10
-
-    # YLMCausalLM with NequIP backbone
-    cfg = YLMConfig(mode="xattnA", lm="tiny", vocab_size=64, encoder=f"nequip:{ckpt_path}", vec_readout=True, vec_token_id=5)
-    lm = YLMCausalLM(cfg).eval()
-    ids = torch.tensor([[1, 10, 5, 2]], dtype=torch.long)
-    attn_m = torch.ones_like(ids)
-    geom = {
-        "Z": Z,
-        "pos": pos.float(),
-        "atom_mask": amask,
-        "role": torch.zeros_like(Z),
-        "amount": torch.ones((1, 3), dtype=torch.float32),
-    }
-    out_lm = lm(ids, attn_m, geom=geom)
-    assert out_lm["vec"].shape == (1, 3)
-
-    # YLMProbe + heavy-element valence fallback check (Z=55 Cs -> H)
-    probe = YLMProbe.from_nequip(backbone=f"nequip:{ckpt_path}", allow_text_fallback=True)
-    chk = probe.verify_equivariance("O", "What is the force vector on the oxygen atom?", tol=1e-4)
-    assert chk.passed
-
-    cs_frame = StructureFrame(Z=[55, 8], pos_bohr=np.array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]))
-    with pytest.warns(UserWarning, match="Z=55"):
-        res_cs = probe.ask(cs_frame, "What is the force on oxygen?")
-    assert any("Z=55" in w for w in res_cs.warnings)
 
 
 def test_analytical_and_nequip_force_providers_and_mlip_md_runner(tmp_path: Path):

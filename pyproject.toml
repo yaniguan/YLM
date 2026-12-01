@@ -34,14 +34,9 @@ md = [
     "ase",
     "matplotlib>=3.7",
 ]
-api = [
-    "fastapi",
-    "uvicorn",
-]
 test = [
     "pytest>=7.0",
     "jsonschema",
-    "httpx",
 ]
 
 [project.scripts]
@@ -53,14 +48,10 @@ packages = [
     "src.tasks",
     "src.toolkit",
     "lab",
-    "labledger",
     "recipes",
     "recipes.coscientist_posttrain",
 ]
 
-[tool.setuptools.package-data]
-labledger = ["schema/*.json"]
-
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["tests", "labledger/tests"]
+testpaths = ["tests"]

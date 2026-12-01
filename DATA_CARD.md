@@ -55,7 +55,7 @@ Because `tensorqa_v0.tar.gz` ships question-level JSONL records (`dipole` and si
 
 Downstream scripts that construct multi-atom force sums from the unpacked `v0.1.0` archive (such as `scripts/64_interface_generalization_study.py`, which retains an element-class group only when every atom in that class has a finite force) therefore sample almost exclusively `2`–`3` atom `N/O/F` groups (`group_ood`: `147` size-2 and `9` size-3 masks; e.g., `1,318` of `1,330` chosen molecules with `>= 2` carbons in `data_seed=0` have at least one unasked carbon with `NaN` force and are skipped).
 
-**Important:** Rebuilding from scratch with `scripts/01_make_labels.py` and `scripts/02_make_questions.py` produces a **different** question file across `tblite` / `RDKit` builds (for example, the rebuild in [`docs/WORKLOG_oct29b.md`](docs/WORKLOG_oct29b.md) gave `84,787` questions and `571` unique strings). Runs trained or evaluated on a fresh rebuild must **not** be compared directly to the official v0 results table.
+**Important:** Rebuilding from scratch with `scripts/01_make_labels.py` and `scripts/02_make_questions.py` produces a **different** question file across `tblite` / `RDKit` builds (for example, the rebuild in [`docs/WORKLOG_oct29b.md`](https://github.com/yaniguan/YLM/blob/archive/pre-slim-2026-12/docs/WORKLOG_oct29b.md) gave `84,787` questions and `571` unique strings). Runs trained or evaluated on a fresh rebuild must **not** be compared directly to the official v0 results table.
 
 ## Where the numbers come from
 

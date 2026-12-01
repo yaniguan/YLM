@@ -130,8 +130,6 @@ def test_issue_118_allow_download_flag_wired_across_all_probe_subcommands(monkey
         ["drug", "examples/indole_pocket.xyz", "--allow-download"],
         ["scan-traj", "examples/proton_transfer_traj.extxyz", "--allow-download"],
         ["verify-o3", "examples/water.xyz", "--allow-download"],
-        ["audit-physics", "water_c2v", "--allow-download"],
-        ["serve", "--allow-download"],
     ]
     for argv in subcommands_with_args:
         ns = parser.parse_args(argv)
@@ -315,48 +313,6 @@ def test_issue_119_unpack_release_marks_unasked_forces_and_energy_nan_and_dataca
     assert "19,843" in card
     assert "NaN" in card
     assert "57,211" in (mod06b.__doc__ or "") and "NaN" in (mod06b.__doc__ or "")
-
-
-def test_issue_119_group_stats_present_and_min_class_count_guard():
-    ig = json.loads((REPO_ROOT / "results" / "interface_generalization" / "results.json").read_text(encoding="utf-8"))
-    assert "group_stats" in ig
-    gs = ig["group_stats"]
-    assert gs["splits"]["group_ood"]["n_items"] == 156
-    assert gs["splits"]["group_ood"]["mask_size_histogram"] == {"2": 147, "3": 9}
-    assert gs["splits"]["group_ood"]["class_counts"] == {
-        "heteroatom": 109,
-        "oxygen": 31,
-        "nitrogen": 14,
-        "carbon": 2,
-    }
-    assert gs["candidate_molecules_by_class"]["carbon"]["dropped_for_missing_nan_forces"] == 1318
-
-    study64 = _load_script("scripts/64_interface_generalization_study.py", "study64_119")
-    assert "2-3 N/O/F" in (study64.__doc__ or "")
-
-    # Verify --min-group-class-count fails loudly when a class has fewer than N items
-    fake_labels = [{"numbers": [8, 8, 6, 6], "forces": [[0.1, 0.0, 0.0], [-0.1, 0.0, 0.0], [math.nan] * 3, [math.nan] * 3]}]
-    fake_splits = {
-        "train": [
-            {
-                "task_name": "group",
-                "question": "Sum forces on all oxygen atoms.",
-                "group_mask": np.array([1.0, 1.0] + [0.0] * 27, dtype=np.float32),
-                "group_class": "oxygen",
-            }
-        ],
-        "val": [],
-        "group_ood": [
-            {
-                "task_name": "group",
-                "question": "Combined force on oxygen centers?",
-                "group_mask": np.array([1.0, 1.0] + [0.0] * 27, dtype=np.float32),
-                "group_class": "oxygen",
-            }
-        ],
-    }
-    with pytest.raises(ValueError, match="min_group_class_count"):
-        study64.compute_group_stats({0: ([0], fake_splits)}, fake_labels, min_group_class_count=1)
 
 
 # ---------------------------------------------------------------------------

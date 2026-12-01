@@ -1,14 +1,10 @@
-"""Offline CPU unit tests for `src/tasks/packing.py` extensions and `lab/protocol_packing_study.py`."""
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
 
 import torch
 from transformers import Qwen2Config, Qwen2ForCausalLM
 
-from lab import protocol_packing_study as pps
 from src.tasks.packing import (
     PACKING_ARMS,
     build_arm_epoch_steps,
@@ -124,56 +120,3 @@ def test_protocol_pack_seq_norm_equal_weights_short_and_long_completions():
     loss_g.backward()
     assert model_g.lm_head.weight.grad is not None
     assert float(model_g.lm_head.weight.grad.abs().sum().item()) > 0.0
-
-
-def test_all_protocol_splits_are_disjoint_and_smoke_study_runs_end_to_end(tmp_path: Path):
-    bundles = pps.build_all_protocol_bundles(smoke=True)
-    assert bundles["audits"]["seq_arm"]["overlap_train_val"] == 0
-    assert bundles["audits"]["seq_arm"]["overlap_train_test"] == 0
-    assert bundles["audits"]["seq_arm"]["overlap_val_test"] == 0
-    assert bundles["audits"]["protocol_factors"]["group_overlap"] == 0
-
-    for s_name, sp in bundles["suites"].items():
-        tr_ids = {r["id"] for r in sp["train"]}
-        va_ids = {r["id"] for r in sp["val"]}
-        assert tr_ids.isdisjoint(va_ids), s_name
-        assert all(not i.startswith("labbench:") for i in tr_ids | va_ids)
-
-    out_json = tmp_path / "smoke_pack.json"
-    out_md = tmp_path / "smoke_pack.md"
-    rc = pps.main([
-        "--mode", "smoke_cpu",
-        "--scratch-dir", str(tmp_path / "scratch"),
-        "--out-json", str(out_json),
-        "--out-md", str(out_md),
-    ])
-    assert rc == 0
-    data = json.loads(out_json.read_text(encoding="utf-8"))
-    assert data["status"] == "SMOKE_CPU"
-    exp = data["experiments"]["smoke_pooled_all_protocols"]
-    assert set(exp["arms"].keys()) == set(PACKING_ARMS)
-    for arm in PACKING_ARMS:
-        assert exp["arms"][arm]["iso_epoch"]["perf"]["real_tok_per_s"]["mean"] > 0.0
-        assert exp["arms"][arm]["iso_wall_clock"]["perf"]["real_tok_per_s"]["mean"] > 0.0
-    assert out_md.exists() and "protocol_pack_seq_norm" in out_md.read_text(encoding="utf-8")
-
-
-def test_committed_gpu_results_when_present():
-    res_json = REPO_ROOT / "lab" / "results" / "protocol_packing_vs_padding.json"
-    res_md = REPO_ROOT / "lab" / "results" / "protocol_packing_vs_padding.md"
-    if not res_json.exists():
-        return
-    assert res_md.exists()
-    raw_json = res_json.read_text(encoding="utf-8")
-    raw_md = res_md.read_text(encoding="utf-8")
-    # Zero CJK characters
-    cjk_re = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
-    assert not cjk_re.search(raw_json)
-    assert not cjk_re.search(raw_md)
-
-    data = json.loads(raw_json)
-    assert data["status"] == "MEASURED"
-    assert data["config"]["seeds"] == [0, 1, 2]
-    assert set(data["config"]["arms"]) == set(PACKING_ARMS)
-    assert "qwen3_0p6b_pooled_all_protocols" in data["experiments"]
-    assert "qwen3_1p7b_pooled_all_protocols" in data["experiments"]

@@ -1,5 +1,4 @@
 """CPU checks for the opt-in 0e+2e readout. The default vector head stays as it is."""
-import importlib.util
 import json
 import math
 import pickle
@@ -23,7 +22,6 @@ from src.tensor_readout import (
     build_arrays,
     check_quadrupole_matrix,
     load_quadrupole_labels,
-    make_batch,
     quadrupole_error,
     quadrupole_loss,
     rotate_matrix,
@@ -309,87 +307,6 @@ def test_v0_checkpoint_still_loads():
     assert parity_diff > 1e-4
 
 
-def _train_script():
-    path = Path(__file__).resolve().parents[1] / "scripts/16_train_quad.py"
-    spec = importlib.util.spec_from_file_location("train_quad", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_training_hook_one_step_and_eval():
-    torch.set_default_dtype(torch.float32)
-    torch.manual_seed(0)
-    geom = [{"numbers": [1], "pos": [[0.0, 0.0, 0.0]]} for _ in range(10)]
-    quad = {}
-    for mol in (1, 8, 9):
-        geom[mol] = {"numbers": [6, 1, 1], "pos": torch.randn(3, 3).tolist()}
-        quad[mol] = _traceless(mol)
-    arrays = build_arrays(geom, quad, n_max=4)
-    rows = split_rows(arrays["mol"])
-    assert rows["train"].tolist() == [0]
-    assert rows["val"].tolist() == [1]
-    assert rows["test"].tolist() == [2]
-    model = _small("A", tensor_readout=True, text_mode="taskid", n_tasks=1)
-    inputs, target = make_batch(arrays, rows["train"], "cpu")
-    scale = target.pow(2).mean().sqrt()
-    pred = model(*inputs)[0]
-    loss = quadrupole_loss(pred, target / scale)
-    loss.backward()
-    assert torch.isfinite(loss)
-    assert model.readout.linear.weight.grad.abs().sum() > 0
-    rep1 = _train_script().evaluate(model, arrays, rows["test"], scale, "cpu", n_rot=1, batch_size=4)
-    report = _train_script().evaluate(model, arrays, rows["test"], scale, "cpu", n_rot=4, batch_size=4)
-    assert report["n"] == 1
-    assert report["eq_err_mean"] < 1e-4
-    assert math.isfinite(report["mae"])
-    assert abs(report["mae"] - rep1["mae"]) < 1e-5
-
-
-def test_question_splits_and_script_smoke(tmp_path, monkeypatch):
-    torch.set_default_dtype(torch.float32)
-    module = _train_script()
-    questions = tmp_path / "questions.json"
-    questions.write_text(json.dumps([
-        {"mol": 1, "split": "train"},
-        {"mol": 1, "split": "test_heldout"},
-        {"mol": 8, "split": "test"},
-        {"mol": 9, "split": "val"},
-    ]))
-    rows, dropped = module.splits_from_questions(torch.tensor([9, 1, 8]), questions)
-    assert dropped == 0
-    assert rows["train"].tolist() == [1]
-    assert rows["val"].tolist() == [0]
-    assert rows["test"].tolist() == [2]
-    fallback, dropped = module.splits_from_questions(torch.tensor([9, 1, 8]), tmp_path / "missing.json")
-    assert dropped == 0
-    assert fallback["test"].tolist() == [0]
-    assert fallback["train"].tolist() == [1]
-    assert fallback["val"].tolist() == [2]
-
-    geom = [{"numbers": [6, 1], "pos": [[0.0, 0.0, 0.0], [1.2, 0.0, 0.0]]} for _ in range(10)]
-    quad = {mol: _traceless(mol).numpy() for mol in range(10)}
-    geom_path = tmp_path / "geom.pkl"
-    quad_path = tmp_path / "quad.pkl"
-    with open(geom_path, "wb") as handle:
-        pickle.dump(geom, handle)
-    with open(quad_path, "wb") as handle:
-        pickle.dump(quad, handle)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", [
-        "16_train_quad.py", "--name", "smoke", "--geom", str(geom_path), "--quad", str(quad_path),
-        "--questions", str(tmp_path / "missing.json"), "--tiny", "--epochs", "1", "--max_steps", "1",
-        "--eval_rotations", "2", "--batch_size", "4", "--device", "cpu",
-    ])
-    module.main()
-    saved = json.loads((tmp_path / "runs" / "smoke" / "results.json").read_text())
-    assert saved["args"]["option"] == "A"
-    assert saved["test"]["n"] == 1
-    assert saved["n_dropped"] == 0
-    assert saved["test"]["eq_err_mean"] < 1e-4
-    assert math.isfinite(saved["test"]["mae"])
-
-
 def test_tensor_readout_is_the_last_argument():
     import inspect
     params = inspect.signature(YLM.__init__).parameters
@@ -399,49 +316,6 @@ def test_tensor_readout_is_the_last_argument():
     assert params["tensor_readout"].default is False
     assert params["b_score_mode"].default == "legacy"
     assert params["option"].default == "A"
-
-
-def test_quad_molecule_missing_from_questions(tmp_path, monkeypatch):
-    """One quadrupole molecule is absent from the question file. It must be dropped."""
-    torch.set_default_dtype(torch.float32)
-    module = _train_script()
-    questions = tmp_path / "questions.json"
-    questions.write_text(json.dumps([
-        {"mol": 1, "split": "train"},
-        {"mol": 8, "split": "val"},
-        {"mol": 9, "split": "test"},
-        {"mol": 9, "split": "test_heldout"},
-    ]))
-    rows, dropped = module.splits_from_questions(torch.tensor([1, 4, 8, 9]), questions)
-    assert dropped == 1
-    assert rows["train"].tolist() == [0]
-    assert rows["val"].tolist() == [2]
-    assert rows["test"].tolist() == [3]
-    for split_rows in rows.values():
-        assert 1 not in split_rows.tolist()
-    geom = [{"numbers": [6, 1], "pos": [[0.0, 0.0, 0.0], [1.2, 0.0, 0.0]]} for _ in range(10)]
-    # Molecule 4 is in the quadrupole file and not in the question file.
-    quad = {mol: _traceless(mol).numpy() for mol in (1, 4, 8, 9)}
-    geom_path = tmp_path / "geom.pkl"
-    quad_path = tmp_path / "quad.pkl"
-    with open(geom_path, "wb") as handle:
-        pickle.dump(geom, handle)
-    with open(quad_path, "wb") as handle:
-        pickle.dump(quad, handle)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", [
-        "16_train_quad.py", "--name", "missing_split", "--geom", str(geom_path),
-        "--quad", str(quad_path), "--questions", str(questions), "--tiny",
-        "--epochs", "1", "--max_steps", "1", "--eval_rotations", "2",
-        "--batch_size", "4", "--device", "cpu",
-    ])
-    module.main()
-    log = (tmp_path / "runs" / "missing_split" / "log.txt").read_text()
-    assert "molecules dropped (no question split): 1" in log
-    saved = json.loads((tmp_path / "runs" / "missing_split" / "results.json").read_text())
-    assert saved["n_dropped"] == 1
-    assert saved["test"]["n"] == 1
-    assert saved["val"]["n"] == 1
 
 
 if __name__ == "__main__":

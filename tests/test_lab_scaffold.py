@@ -1,11 +1,10 @@
 """Fast offline tests for the lab/ scaffold (stdlib only)."""
-import io
 import json
 from pathlib import Path
 
 import pytest
 
-from lab import distill, molecule_context as mc, protocol_qa as pqa
+from lab import distill, protocol_qa as pqa
 
 ROOT = Path(__file__).resolve().parents[1]
 ITEMS = ROOT / "lab" / "fixtures" / "protocol_qa_tiny.jsonl"
@@ -82,52 +81,6 @@ def test_cli_scores_and_prompts(tmp_path, capsys):
 
 
 # ---------- molecule_context ----------
-
-def test_ocsr_rows_to_refs_and_flags():
-    refs = mc.read_predictions_csv(OCSR, min_margin=0.5)
-    assert [r.smiles for r in refs] == ["CCO", "F[C@H](Cl)Br", "C/C=C/C"]   # empty SMILES row skipped
-    assert [r.ref for r in refs] == ["M1", "M2", "M3"]
-    assert refs[0].flags == []
-    assert refs[1].flags == ["low_margin", "stereo"]
-    assert refs[2].flags == ["ocsr_rejected", "low_margin", "stereo"]
-
-
-def test_drop_rejected_and_stream_input():
-    text = OCSR.read_text()
-    refs = mc.read_predictions_csv(io.StringIO(text), drop_rejected=True)
-    assert [r.source_id for r in refs] == ["img_001", "img_002"]
-
-
-def test_context_block_feeds_prompt():
-    refs = mc.read_predictions_csv(OCSR, min_margin=0.5)
-    block = mc.context_block(refs)
-    assert block.startswith("Molecules (from OCSR")
-    assert "- M2 (img_002): F[C@H](Cl)Br [low_margin, stereo]" in block
-    item = pqa.load_jsonl(ITEMS)[0]
-    prompt = pqa.build_prompt(item, block)
-    assert prompt.index("Molecules") < prompt.index("Question:")
-    assert mc.context_block([]) == ""
-
-
-def test_ocsr_context_jsonl_keeps_only_trusted_rows(tmp_path):
-    # Fixture = real output of ouroboros-ocsr `python -m lab.molecule_context tests/fixtures/lab_predictions.csv`.
-    refs = mc.read_context_jsonl(OCSR_JSONL)
-    assert [r.source_id for r in refs] == ["aspirin", "acetate_salt", "l_alanine"]
-    assert refs[2].flags == ["stereo"] and refs[0].margin == 0.8
-    with_review = mc.read_context_jsonl(OCSR_JSONL, only_usable=False)
-    assert {r.source_id for r in with_review} == {"aspirin", "acetate_salt", "alanine_flat", "l_alanine", "r_group"}
-    assert "review" in next(r for r in with_review if r.source_id == "r_group").flags
-    bad = tmp_path / "bad.jsonl"
-    bad.write_text(json.dumps({"id": "x", "status": "ok", "smiles": "C"}) + "\n")
-    with pytest.raises(ValueError, match="schema"):
-        mc.read_context_jsonl(bad)
-
-
-def test_prompt_has_eyes_and_physics_before_question():
-    block = mc.context_block(mc.read_context_jsonl(OCSR_JSONL))
-    physics = ["[physics] argon: 2 of 2 steps (0.1 ps requested), checkpoint step 10000."]
-    prompt = pqa.build_prompt(pqa.load_jsonl(ITEMS)[0], block, physics)
-    assert prompt.index("Molecules") < prompt.index("[physics]") < prompt.index("Question:")
 
 
 def test_order_pred_as_comma_string():

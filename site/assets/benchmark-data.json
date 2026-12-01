@@ -249,7 +249,7 @@
         "Held-out Force Cos",
         "Comp. Diff (F_A \u2212 F_B)"
       ],
-      "caption": "Option A (invariant keys \u00d7 equivariant values), Option B (directional inner-product keys), and Option C (Clebsch\u2013Gordan self-product) under O(3) rotations + reflections. Sources: docs/results_options_abc.md & results_baselines.md.",
+      "caption": "Option A (invariant keys \u00d7 equivariant values), Option B (directional inner-product keys), and Option C (Clebsch\u2013Gordan self-product) under O(3) rotations + reflections. Source: results/options_v0/results_options_v0.md.",
       "bars": [
         {
           "name": "Option A",
@@ -323,7 +323,7 @@
         "Atom Hit (Test)",
         "Atom Hit (Held-out)"
       ],
-      "caption": "Measured single-thread CPU inference on 300 test + 300 held-out TensorQA-v0 questions (src/api.py). Cold CPU p50 latency: MatSciBERT fp32 = 79 ms, MatSciBERT int8 = 35 ms (2.3\u00d7 faster), MiniLM fp32 = 18 ms, MiniLM int8 = 13 ms. Source: docs/cpu_api.md.",
+      "caption": "Measured single-thread CPU inference on 300 test + 300 held-out TensorQA-v0 questions. Cold CPU p50 latency: MatSciBERT fp32 = 79 ms, MatSciBERT int8 = 35 ms (2.3\u00d7 faster), MiniLM fp32 = 18 ms, MiniLM int8 = 13 ms. Source: results/cpu_api/ (archived study code under tag archive/pre-slim-2026-12).",
       "bars": [
         {
           "name": "MatSciBERT fp32 (79 ms)",
@@ -413,7 +413,7 @@
         "Layer S (Solvation)",
         "All Layers (QFSM)"
       ],
-      "caption": "300 held-out CALiSol-23 electrolyte pairs (chance = 0.50, logistic/kNN probes across 5 seeds). Layer F (MoLFormer logS/logD + RDKit logP/TPSA) gives a significant Holm-adjusted gain (+5.7 pp interaction when fed as native numbers vs text). Source: ablation/protocol_factors/README.md.",
+      "caption": "300 held-out CALiSol-23 electrolyte pairs (chance = 0.50, logistic/kNN probes across 5 seeds). Layer F (MoLFormer logS/logD + RDKit logP/TPSA) gives a significant Holm-adjusted gain (+5.7 pp interaction when fed as native numbers vs text). Source: tag archive/pre-slim-2026-12, ablation/protocol_factors/README.md.",
       "bars": [
         {
           "name": "Native Numbers (logreg)",

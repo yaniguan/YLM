@@ -5,20 +5,15 @@ import importlib.util
 import json
 from pathlib import Path
 import pickle
-import threading
-import urllib.request
 
 import numpy as np
 from e3nn import o3
 import torch
 
 from src.toolkit.cli import main as cli_main
-from src.toolkit.domains import scan_md_trajectory
-from src.toolkit.hf_export import export_tensorqa_hf
 from src.toolkit.ingest import load_structure
 from src.toolkit.posttrain import analytical_forces_and_dipole, run_posttrain
 from src.toolkit.probe import YLMProbe
-from src.toolkit.server import create_studio_server
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,55 +58,6 @@ def test_analytical_labeler_o3_equivariance_and_posttrain_roundtrip(tmp_path: Pa
     assert reloaded.engine == "causal_lm"
     chk = reloaded.verify_equivariance(REPO_ROOT / "examples" / "water.xyz", "Q: Force on O(2H)? A: ")
     assert chk.passed
-
-
-def test_html_reports_and_studio_http_server(tmp_path: Path):
-    probe = YLMProbe.default(allow_text_fallback=True)
-    res = probe.ask(REPO_ROOT / "examples" / "water.xyz", "What is the dipole moment?", verify_o3=True)
-    html_file = tmp_path / "water_report.html"
-    html_text = res.to_html(html_file, title="Water Probe Test")
-    assert html_file.exists()
-    assert "Water Probe Test" in html_text
-    assert "fallbackCanvas" in html_text
-    assert "O(3) Equivariant PASS" in html_text
-    assert "symmetry check only" in html_text
-
-    scan = scan_md_trajectory(REPO_ROOT / "examples" / "proton_transfer_traj.extxyz", probe=probe)
-    traj_html = scan.to_html(tmp_path / "traj_report.html")
-    assert "frameSlider" in traj_html
-
-    srv = create_studio_server(probe=probe, host="127.0.0.1", port=0)
-    port = srv.server_address[1]
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as r_idx:
-            assert r_idx.status == 200
-            assert "YLM Directional Chemistry Studio" in r_idx.read().decode("utf-8")
-
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r_health:
-            health = json.loads(r_health.read().decode("utf-8"))
-            assert health["status"] == "ok"
-
-        req = urllib.request.Request(
-            f"http://127.0.0.1:{port}/api/ask",
-            data=json.dumps({
-                "structure": "O",
-                "domain": "general",
-                "question": "What is the dipole moment of water?",
-                "verify_o3": True,
-            }).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req) as r_ask:
-            payload = json.loads(r_ask.read().decode("utf-8"))
-            assert payload["o3_check"]["passed"] is True
-            assert "fallbackCanvas" in payload["html"]
-    finally:
-        srv.shutdown()
-        srv.server_close()
-        thread.join(timeout=3)
 
 
 def test_cli_subcommands_and_hf_tensorqa_exporter(tmp_path: Path):
