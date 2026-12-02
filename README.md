@@ -165,6 +165,13 @@ site/         project page (GitHub Pages)
 
 Post-training: `ylm posttrain` (SFT + DPO on `YLMCausalLM`), `scripts/20_pretrain_lm.py`, `scripts/21_posttrain.py`, `scripts/22_downstream_eval.py`, and `lab/run_m3_distill.py` (`SFT -> DPO -> GRPO`).
 
+Protocol packing:
+
+- `src/tasks/packing.py` packs variable-length protocols with `position_ids` reset per segment and a block-diagonal causal mask.
+- `flat_varlen_metadata` returns the global `cu_seqlens` / `max_seqlen` used by varlen FlashAttention.
+- `validate_packed_isolation` and `segment_leakage` check that changing one protocol leaves the logits and gradients of every other protocol unchanged.
+- `src/tasks/protocol_trajectory_pack.py` reads the density-annotated protocols and interleaved `protocol-trajectory/v1` corpus built by `labbench-posttrain`. It drops low-density and filler-heavy protocols, along with any trajectory that uses them, splits long documents into independent chunks, bins them once with OBFD, and yields isolated micro-batches.
+
 ## Limitations / status
 
 - **v0 labels and element coverage.** Labels in `TensorQA-v0` are GFN2-xTB (semi-empirical), not DFT, on `19,843` QM9 molecules containing `H, C, N, O, F` (`trained_elements = [1, 6, 7, 8, 9]`) only. The unpacked `v0.1.0` archive (`scripts/06b_unpack_release.py`) includes molecular `dipole` for all `19,843` molecules, per-atom `forces` **only** on asked target atoms (`57,211` of `356,749` atoms = `16.0%`; remaining forces are `NaN`), and `NaN` for `energy` across all `19,843` molecules ([`DATA_CARD.md`](DATA_CARD.md)). `YLMProbe` warns and sets `"degraded": true` on any element outside `[1, 6, 7, 8, 9]` (such as `Li`, `S`, `P`, `Cl`; pass `--strict-elements` to exit non-zero).
