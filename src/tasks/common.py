@@ -261,13 +261,21 @@ def decode_with_vectors(model: YLMCausalLM, tok, prompts: list, max_new: int = 1
             attn = torch.cat([attn, torch.ones(B, 1, dtype=attn.dtype, device=device)], dim=1)
             if bool((nxt == tok.eos_id).all()):
                 break
-        vec_all = model(ids, attn, geom_feats=feats)["vec_all"][:, L:].cpu()
+        final_out = model(ids, attn, geom_feats=feats, output_routing=True)
+        vec_all = final_out["vec_all"][:, L:].cpu()
+        atom_attn = final_out.get("atom_attention")
+        atom_attn = atom_attn[:, L:].cpu() if atom_attn is not None else None
         gen_cpu = torch.stack(gen, dim=1).cpu().tolist()
         for b, g in enumerate(gen_cpu):
             end = g.index(tok.eos_id) if tok.eos_id in g else len(g)
             trimmed = g[:end]
             vecs = [vec_all[b, pos].tolist() for pos, tid in enumerate(trimmed) if tid == vec_id]
-            outs.append({"text": tok.decode(trimmed), "vectors": vecs})
+            atom_preds = (
+                [int(atom_attn[b, pos].argmax().item()) for pos, tid in enumerate(trimmed) if tid == vec_id]
+                if atom_attn is not None
+                else []
+            )
+            outs.append({"text": tok.decode(trimmed), "vectors": vecs, "atom_preds": atom_preds})
     model.train(was_training)
     return outs
 

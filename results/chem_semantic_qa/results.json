@@ -1,0 +1,551 @@
+{
+  "status": "MEASURED",
+  "benchmark": "ChemSemanticQA (Natural Functional-Group & Chemical-Role TensorQA on QM9 GFN2-xTB)",
+  "text_encoder": "matscibert",
+  "encoder_backbone": "checkpoints/v0/ylm_matscibert_s0.pt",
+  "eval_rotations": 32,
+  "data_seeds": [
+    0,
+    1,
+    2
+  ],
+  "model_seeds": [
+    0,
+    1,
+    2
+  ],
+  "split_counts_seed0": {
+    "train": 12193,
+    "val": 1753,
+    "chem_id_single": 1773,
+    "chem_ood_single": 1773,
+    "chem_ood_comp": 1794
+  },
+  "zero_vector": {
+    "chem_id_single": {
+      "mae": 0.04316,
+      "cosine": "undefined",
+      "n": 5279
+    },
+    "chem_ood_single": {
+      "mae": 0.04316,
+      "cosine": "undefined",
+      "n": 5279
+    },
+    "chem_ood_comp": {
+      "mae": 0.05996,
+      "cosine": "undefined",
+      "n": 5343
+    }
+  },
+  "matched": {
+    "interfaces": {
+      "rule_v0": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.05997,
+          "mae_std": 0.00135,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        }
+      },
+      "rule_syn": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.05997,
+          "mae_std": 0.00135,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        }
+      },
+      "scalar_mlp": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0002,
+          "cosine_std": 0.0006,
+          "cosine_ci95": [
+            -0.0009,
+            0.0014
+          ],
+          "mae_mean": 0.04318,
+          "mae_std": 0.00061,
+          "eq_err_mean": 1.3202450082355177
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0002,
+          "cosine_std": 0.0006,
+          "cosine_ci95": [
+            -0.0009,
+            0.0014
+          ],
+          "mae_mean": 0.04318,
+          "mae_std": 0.00061,
+          "eq_err_mean": 1.3205991635364718
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": -0.0002,
+          "cosine_std": 0.0037,
+          "cosine_ci95": [
+            -0.0013,
+            0.0009
+          ],
+          "mae_mean": 0.05999,
+          "mae_std": 0.00134,
+          "eq_err_mean": 1.3214796537922178
+        }
+      },
+      "equillm_ctx": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.721,
+          "cosine_std": 0.0975,
+          "cosine_ci95": [
+            0.7134,
+            0.7283
+          ],
+          "mae_mean": 0.01946,
+          "mae_std": 0.00382,
+          "eq_err_mean": 4.582357679701e-06
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.4798,
+          "cosine_std": 0.1128,
+          "cosine_ci95": [
+            0.4705,
+            0.4895
+          ],
+          "mae_mean": 0.03232,
+          "mae_std": 0.00393,
+          "eq_err_mean": 5.071177605148973e-06
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.3537,
+          "cosine_std": 0.115,
+          "cosine_ci95": [
+            0.3427,
+            0.364
+          ],
+          "mae_mean": 0.04935,
+          "mae_std": 0.00596,
+          "eq_err_mean": 5.645513874714827e-06
+        }
+      },
+      "ylm_optC_ctx": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.9701,
+          "cosine_std": 0.0036,
+          "cosine_ci95": [
+            0.9683,
+            0.9719
+          ],
+          "mae_mean": 0.0057,
+          "mae_std": 0.00017,
+          "eq_err_mean": 4.366124117342199e-06
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.8305,
+          "cosine_std": 0.0926,
+          "cosine_ci95": [
+            0.8246,
+            0.8369
+          ],
+          "mae_mean": 0.01458,
+          "mae_std": 0.00524,
+          "eq_err_mean": 4.630029431226768e-06
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.6574,
+          "cosine_std": 0.1729,
+          "cosine_ci95": [
+            0.6479,
+            0.6668
+          ],
+          "mae_mean": 0.03463,
+          "mae_std": 0.01007,
+          "eq_err_mean": 6.588322292381791e-06
+        }
+      },
+      "ylm_prog_ctx": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.8511,
+          "cosine_std": 0.0493,
+          "cosine_ci95": [
+            0.8461,
+            0.8553
+          ],
+          "mae_mean": 0.01658,
+          "mae_std": 0.00604,
+          "eq_err_mean": 4.249413614876061e-06
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.7073,
+          "cosine_std": 0.0911,
+          "cosine_ci95": [
+            0.6996,
+            0.716
+          ],
+          "mae_mean": 0.02463,
+          "mae_std": 0.00571,
+          "eq_err_mean": 4.3418670488997605e-06
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.6272,
+          "cosine_std": 0.0975,
+          "cosine_ci95": [
+            0.6179,
+            0.6365
+          ],
+          "mae_mean": 0.03829,
+          "mae_std": 0.00904,
+          "eq_err_mean": 5.9819171854027526e-06
+        }
+      }
+    },
+    "zero_vector": {
+      "chem_id_single": {
+        "mae": 0.04316,
+        "cosine": "undefined",
+        "n": 5279
+      },
+      "chem_ood_single": {
+        "mae": 0.04316,
+        "cosine": "undefined",
+        "n": 5279
+      },
+      "chem_ood_comp": {
+        "mae": 0.05996,
+        "cosine": "undefined",
+        "n": 5343
+      }
+    }
+  },
+  "output_only": {
+    "interfaces": {
+      "rule_v0": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.05997,
+          "mae_std": 0.00135,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        }
+      },
+      "rule_syn": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.04316,
+          "mae_std": 0.00062,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.0,
+          "cosine_std": 0.0,
+          "cosine_ci95": [
+            0.0,
+            0.0
+          ],
+          "mae_mean": 0.05997,
+          "mae_std": 0.00135,
+          "eq_err_mean": 0.0,
+          "parse_rate": 0.0
+        }
+      },
+      "scalar_mlp": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0002,
+          "cosine_std": 0.0006,
+          "cosine_ci95": [
+            -0.0009,
+            0.0013
+          ],
+          "mae_mean": 0.04318,
+          "mae_std": 0.00061,
+          "eq_err_mean": 1.329857789708772
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.0002,
+          "cosine_std": 0.0006,
+          "cosine_ci95": [
+            -0.0009,
+            0.0013
+          ],
+          "mae_mean": 0.04318,
+          "mae_std": 0.00061,
+          "eq_err_mean": 1.3298551275798962
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.0007,
+          "cosine_std": 0.0033,
+          "cosine_ci95": [
+            -0.0004,
+            0.0018
+          ],
+          "mae_mean": 0.05999,
+          "mae_std": 0.00135,
+          "eq_err_mean": 1.3296679271080734
+        }
+      },
+      "equillm_ctx": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.2813,
+          "cosine_std": 0.266,
+          "cosine_ci95": [
+            0.2692,
+            0.2909
+          ],
+          "mae_mean": 0.03703,
+          "mae_std": 0.0103,
+          "eq_err_mean": 5.112776121212327e-06
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.1895,
+          "cosine_std": 0.1236,
+          "cosine_ci95": [
+            0.1775,
+            0.1998
+          ],
+          "mae_mean": 0.0414,
+          "mae_std": 0.00349,
+          "eq_err_mean": 5.160909134628438e-06
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.3575,
+          "cosine_std": 0.2213,
+          "cosine_ci95": [
+            0.3474,
+            0.3668
+          ],
+          "mae_mean": 0.05291,
+          "mae_std": 0.00657,
+          "eq_err_mean": 5.237520995759843e-06
+        }
+      },
+      "ylm_optC_ctx": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.7012,
+          "cosine_std": 0.1106,
+          "cosine_ci95": [
+            0.6939,
+            0.7084
+          ],
+          "mae_mean": 0.02092,
+          "mae_std": 0.00596,
+          "eq_err_mean": 1.0114006404439575e-05
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.4337,
+          "cosine_std": 0.1133,
+          "cosine_ci95": [
+            0.4234,
+            0.4439
+          ],
+          "mae_mean": 0.03355,
+          "mae_std": 0.00403,
+          "eq_err_mean": 1.9001211876267636e-05
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.5104,
+          "cosine_std": 0.1443,
+          "cosine_ci95": [
+            0.5006,
+            0.5196
+          ],
+          "mae_mean": 0.04542,
+          "mae_std": 0.00661,
+          "eq_err_mean": 1.0435481393243662e-05
+        }
+      },
+      "ylm_prog_ctx": {
+        "chem_id_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.1623,
+          "cosine_std": 0.2078,
+          "cosine_ci95": [
+            0.1541,
+            0.1706
+          ],
+          "mae_mean": 0.09681,
+          "mae_std": 0.03744,
+          "eq_err_mean": 1.1288576750144963e-05
+        },
+        "chem_ood_single": {
+          "n_runs": 9,
+          "cosine_mean": 0.1218,
+          "cosine_std": 0.1333,
+          "cosine_ci95": [
+            0.1142,
+            0.13
+          ],
+          "mae_mean": 0.09701,
+          "mae_std": 0.03832,
+          "eq_err_mean": 3.343925650008363e-05
+        },
+        "chem_ood_comp": {
+          "n_runs": 9,
+          "cosine_mean": 0.1429,
+          "cosine_std": 0.1472,
+          "cosine_ci95": [
+            0.1342,
+            0.1503
+          ],
+          "mae_mean": 0.10359,
+          "mae_std": 0.02495,
+          "eq_err_mean": 1.026449302988905e-05
+        }
+      }
+    },
+    "zero_vector": {
+      "chem_id_single": {
+        "mae": 0.04316,
+        "cosine": "undefined",
+        "n": 5279
+      },
+      "chem_ood_single": {
+        "mae": 0.04316,
+        "cosine": "undefined",
+        "n": 5279
+      },
+      "chem_ood_comp": {
+        "mae": 0.05996,
+        "cosine": "undefined",
+        "n": 5343
+      }
+    }
+  }
+}
