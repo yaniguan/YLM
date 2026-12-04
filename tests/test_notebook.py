@@ -91,3 +91,28 @@ def test_attn_sup_only_on_option_b_and_distinct_run_name():
     smoke = build_experiments(options_to_run="B", seeds=[0], attn_sup=0.1, full=False, eval_rotations=4)
     assert smoke[0][0] == "tiny_optB_attn0p1_minilm_s0"
     assert "'--resume'" in _code_cells()[2]
+
+
+def test_all_colab_notebooks_compile_and_reference_existing_scripts():
+    """Issue #132: every Colab notebook must parse cleanly and only call scripts present in scripts/."""
+    import re
+
+    repo_root = NB.parents[1]
+    colab_dir = repo_root / "colab"
+    notebooks = sorted(colab_dir.glob("*.ipynb"))
+    assert len(notebooks) >= 4
+    call_pat = re.compile(r"run_script\(\s*['\"]([^'\"]+)['\"]")
+    for nb_path in notebooks:
+        nb = json.loads(nb_path.read_text(encoding="utf-8"))
+        for cell in nb["cells"]:
+            if cell["cell_type"] != "code":
+                continue
+            src = "".join(cell["source"])
+            body = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith(("!", "%")))
+            ast.parse(body, filename=str(nb_path))
+            for match in call_pat.finditer(src):
+                script_name = match.group(1)
+                assert (repo_root / "scripts" / script_name).is_file(), (
+                    f"{nb_path.name} calls missing scripts/{script_name}"
+                )
+

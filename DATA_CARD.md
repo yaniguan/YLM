@@ -53,7 +53,7 @@ Because `tensorqa_v0.tar.gz` ships question-level JSONL records (`dipole` and si
 | `forces` (`hartree/bohr`) | **`57,211 / 356,749` atoms (`16.0%`)** — finite **only** on atoms asked about in `force` questions | `299,538 / 356,749` atoms (`84.0%`) are `[NaN, NaN, NaN]` |
 | `energy` (`hartree`) | **`0 / 19,843` molecules (`0%`)** — not included in `v0.1.0` | All `19,843` molecules are `NaN` |
 
-Downstream scripts that construct multi-atom force sums from the unpacked `v0.1.0` archive (such as `scripts/64_interface_generalization_study.py`, which retains an element-class group only when every atom in that class has a finite force) therefore sample almost exclusively `2`–`3` atom `N/O/F` groups (`group_ood`: `147` size-2 and `9` size-3 masks; e.g., `1,318` of `1,330` chosen molecules with `>= 2` carbons in `data_seed=0` have at least one unasked carbon with `NaN` force and are skipped).
+Downstream scripts that construct multi-atom force sums from the unpacked `v0.1.0` archive (such as the archived `scripts/64_interface_generalization_study.py` under [`archive/pre-slim-2026-12`](https://github.com/yaniguan/YLM/tree/archive/pre-slim-2026-12), which retains an element-class group only when every atom in that class has a finite force) therefore sample almost exclusively `2`–`3` atom `N/O/F` groups (`group_ood`: `147` size-2 and `9` size-3 masks; e.g., `1,318` of `1,330` chosen molecules with `>= 2` carbons in `data_seed=0` have at least one unasked carbon with `NaN` force and are skipped).
 
 **Important:** Rebuilding from scratch with `scripts/01_make_labels.py` and `scripts/02_make_questions.py` produces a **different** question file across `tblite` / `RDKit` builds (for example, the rebuild in [`docs/WORKLOG_oct29b.md`](https://github.com/yaniguan/YLM/blob/archive/pre-slim-2026-12/docs/WORKLOG_oct29b.md) gave `84,787` questions and `571` unique strings). Runs trained or evaluated on a fresh rebuild must **not** be compared directly to the official v0 results table.
 
@@ -104,9 +104,21 @@ Ramakrishnan, Dral, Rupp, von Lilienfeld, *Quantum chemistry structures and prop
 Scientific Data 1, 140022 (2014). xTB: Bannwarth, Ehlert, Grimme, JCTC 15, 1652 (2019).
 
 
-# TensorQA-v1 and TensorQA-pol
+# ChemSemanticQA (`scripts/67_chem_semantic_benchmark.py`)
 
-## TensorQA-v1 (`data/tensorqa_v1.json`, built by `scripts/54_make_splits.py` and `scripts/55_make_tensorqa_v1.py`)
+- **Molecules & Labels**: molecule-disjoint 70/15/15 splits over the unpacked QM9 GFN2-xTB `data/qm9_xtb.pkl` archive across `3` data seeds (`0, 1, 2`; `12,193` train / `1,753` val / `1,773` `chem_id_single` / `1,773` `chem_ood_single` / `1,794` `chem_ood_comp` items in `data_seed=0`), retaining only atoms with finite GFN2-xTB force labels (`results/chem_semantic_qa/results.json`).
+- **Tasks & Splits** (`hartree/bohr`, evaluated across `K = 32` random SO(3) rotations + O(3) reflections):
+  - `chem_id_single`: single-atom force queries phrased via organic functional groups (*carbonyl oxygen/carbon*, *hydroxyl oxygen*, *epoxide oxygen*, *acyclic ether oxygen*, *nitrile nitrogen/carbon*, *primary/secondary/tertiary amine nitrogen*) without `the <element> atom bonded to ...` syntax (`0.0%` parse rate on `rule_v0` and `rule_exec+syn`; zero-vector MAE `0.04316`).
+  - `chem_ood_single`: held-out unseen chemical-role terminology (*acyl oxygen/carbon*, *oxirane oxygen*, *carbinol -OH*, *cyano nitrogen/carbon*, *dialkyl alkoxy oxygen*; zero-vector MAE `0.04316`).
+  - `chem_ood_comp`: unseen two-atom bond-axis projections (`(F_A . u) u`) and force differences (`F_A - F_B`) across functional-group pairs (zero-vector MAE `0.05996`).
+- **Supervision Regimes**: `matched` (3D vector MSE + auxiliary target-atom pointer cross-entropy) and `output_only` (pure 3D vector MSE alone).
+
+
+# Archived TensorQA-v1 and TensorQA-pol (`archive/pre-slim-2026-12`)
+
+> The standalone `TensorQA-v1` and `TensorQA-pol` builder/training scripts (`scripts/50`–`64`) were archived from `main` in December 2026 and remain available under git tag [`archive/pre-slim-2026-12`](https://github.com/yaniguan/YLM/tree/archive/pre-slim-2026-12).
+
+## TensorQA-v1 (`data/tensorqa_v1.json`, archived under `archive/pre-slim-2026-12`)
 
 - **Molecules**: the same 20,000 QM9 molecules and GFN2-xTB forces as v0 (interface benchmark, not DFT accuracy).
 - **Tasks** (3-vectors, hartree/bohr): `force` (`F_A`); `diff` (`F_A - F_B`); `proj` (`(F_A . u) u` with `u = unit(r_B - r_A)`, the *signed axis projection*, pointing away from `B` when `F_A . u < 0`).

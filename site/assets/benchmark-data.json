@@ -24,6 +24,382 @@
   ],
   "views": [
     {
+      "key": "chem_semantic_qa",
+      "kind": "grouped_bar",
+      "title": "Wave-2 ChemSemanticQA \u2014 Functional groups & unseen chemical roles (9 runs, K=32 O(3))",
+      "yLabel": "3D force cosine similarity (K=32 rotations + reflections)",
+      "yRange": [
+        0.0,
+        1.05
+      ],
+      "yTicks": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ],
+      "categories": [
+        "ID Functional Group",
+        "Unseen Chem Role (OOD)",
+        "OOD Bond Diff/Proj",
+        "Output-Only (OOD)"
+      ],
+      "caption": "Natural organic functional-group & unseen chemical-terminology queries across 3 data seeds x 3 model seeds (9 runs/arm, K=32 O(3) rotations + reflections, MatSciBERT). Hand-written regex parsers (rule_v0 & rule_exec+syn) hit 0.0% parse rate; contextual YLM Option C (channelwise) leads both matched and output-only supervision. Source: results/chem_semantic_qa/results.json.",
+      "bars": [
+        {
+          "name": "Rule Parser (v0 & +syn)",
+          "color": "#94a3b8",
+          "values": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sds": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "EquiLLM (0e Bridge + 1o)",
+          "color": "#2563eb",
+          "values": [
+            0.721,
+            0.4798,
+            0.3537,
+            0.1895
+          ],
+          "sds": [
+            0.0975,
+            0.1128,
+            0.115,
+            0.1236
+          ]
+        },
+        {
+          "name": "Contextual ProgModel",
+          "color": "#7c3aed",
+          "values": [
+            0.8511,
+            0.7073,
+            0.6272,
+            0.1218
+          ],
+          "sds": [
+            0.0493,
+            0.0911,
+            0.0975,
+            0.1333
+          ]
+        },
+        {
+          "name": "YLM Option C (channelwise)",
+          "color": "#0d9488",
+          "values": [
+            0.9701,
+            0.8305,
+            0.6574,
+            0.4337
+          ],
+          "sds": [
+            0.0036,
+            0.0926,
+            0.1729,
+            0.1133
+          ]
+        }
+      ]
+    },
+    {
+      "key": "v0_equivariant_comparison",
+      "kind": "grouped_bar",
+      "title": "Wave-2 TensorQA-v0 \u2014 Controlled symmetry-preserving comparison (3 seeds, K=32 O(3))",
+      "yLabel": "Force cosine similarity / Atom pointer accuracy",
+      "yRange": [
+        0.0,
+        1.05
+      ],
+      "yTicks": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ],
+      "categories": [
+        "Test Force Cos",
+        "Test Atom Acc",
+        "Held-out Force Cos",
+        "Held-out Atom Acc"
+      ],
+      "caption": "Controlled comparison on packaged TensorQA-v0 (84,757 questions, 3 seeds 0..2, 32 SO(3) rotations + O(3) reflections). FrameAveraging (8 PCA frames) collapses on per-atom forces (0.250 cos), while YLM Option C (channelwise) + --attn_sup 0.1 reaches 99.9% test / 99.6% held-out atom accuracy and 0.00597 Ha/Bohr force MAE (-16.4% vs EquiLLM MiniLM). Source: results/v0_equivariant_comparison/summary.json.",
+      "bars": [
+        {
+          "name": "FrameAveraging (8 PCA, MiniLM)",
+          "color": "#e11d48",
+          "values": [
+            0.24996,
+            0.16681,
+            0.23899,
+            0.1713
+          ],
+          "sds": [
+            0.03574,
+            0.0844,
+            0.0383,
+            0.08523
+          ]
+        },
+        {
+          "name": "EquiLLM (MiniLM)",
+          "color": "#64748b",
+          "values": [
+            0.95012,
+            0.82916,
+            0.93624,
+            0.828
+          ],
+          "sds": [
+            0.01114,
+            0.11794,
+            0.02189,
+            0.11788
+          ]
+        },
+        {
+          "name": "EquiLLM (MatSciBERT)",
+          "color": "#2563eb",
+          "values": [
+            0.96206,
+            0.93021,
+            0.95187,
+            0.92869
+          ],
+          "sds": [
+            0.00236,
+            0.0166,
+            0.00553,
+            0.02331
+          ]
+        },
+        {
+          "name": "YLM Opt C cw + ptr (MiniLM)",
+          "color": "#0d9488",
+          "values": [
+            0.96932,
+            0.99948,
+            0.95499,
+            0.99557
+          ],
+          "sds": [
+            0.00075,
+            0.00025,
+            0.00384,
+            0.00107
+          ]
+        },
+        {
+          "name": "YLM Opt C cw K=2 + ptr (MatSciBERT)",
+          "color": "#7c3aed",
+          "values": [
+            0.96559,
+            0.99784,
+            0.95406,
+            0.99539
+          ],
+          "sds": [
+            0.00246,
+            0.00054,
+            0.00074,
+            0.00073
+          ]
+        }
+      ]
+    },
+    {
+      "key": "generative_vec_optc",
+      "kind": "grouped_bar",
+      "title": "Wave-2 Generative <vec> Causal LM \u2014 Qwen2.5-0.5B + Option C + <vec> pointer sup",
+      "yLabel": "Cosine similarity / Atom pointer accuracy",
+      "yRange": [
+        0.0,
+        1.05
+      ],
+      "yTicks": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ],
+      "categories": [
+        "Test Force Cos",
+        "Held-out Force Cos",
+        "Held-out Dipole Cos",
+        "Held-out Atom Acc"
+      ],
+      "caption": "Same-split evaluation on the exact 200 test + 200 test_heldout TensorQA-v0 items. Adding Option C (channelwise) + <vec> atom-pointer supervision (--attn-sup 0.5, 3 seeds) lifts Qwen2.5-0.5B force cosine from 0.5255 to 0.9414 (0.4291 eV/A MAE, 98.67% <vec> atom accuracy), surpassing 60-epoch full-dataset ylm_matscibert_s0 (0.5366 eV/A, 0.9085 cos) on unseen held-out wordings. Source: results/generative_qwen05b_optC_sup/summary.json.",
+      "bars": [
+        {
+          "name": "generative_v0 (2.76M Char GPT-2)",
+          "color": "#94a3b8",
+          "values": [
+            0.2468,
+            0.1096,
+            0.9161,
+            null
+          ],
+          "sds": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Qwen2.5-0.5B (xattnA, no ptr)",
+          "color": "#2563eb",
+          "values": [
+            0.5176,
+            0.5255,
+            0.9639,
+            null
+          ],
+          "sds": [
+            0.0578,
+            0.01,
+            0.0139,
+            0.0
+          ]
+        },
+        {
+          "name": "Direct v0 ylm_matscibert_s0 (60 ep)",
+          "color": "#7c3aed",
+          "values": [
+            0.9708,
+            0.9085,
+            0.8678,
+            0.92
+          ],
+          "sds": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Qwen2.5-0.5B + Opt C + <vec> ptr",
+          "color": "#0d9488",
+          "values": [
+            0.9471,
+            0.9414,
+            0.9558,
+            0.9867
+          ],
+          "sds": [
+            0.0206,
+            0.0179,
+            0.0168,
+            0.0047
+          ]
+        }
+      ]
+    },
+    {
+      "key": "options_abc",
+      "kind": "grouped_bar",
+      "title": "Official TensorQA-v0 \u2014 Multi-seed Options A / B / C (MiniLM, 3 seeds, 32 rotations)",
+      "yLabel": "Force cosine similarity / Atom routing accuracy",
+      "yRange": [
+        0.0,
+        1.05
+      ],
+      "yTicks": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ],
+      "categories": [
+        "Test Force Cos",
+        "Test Atom Acc",
+        "Held-out Force Cos",
+        "Held-out Atom Acc"
+      ],
+      "caption": "Official packaged TensorQA-v0 across 3 seeds (0, 1, 2) under 32 random SO(3) rotations (MiniLM). Adding --attn_sup 0.1 eliminates Option B routing variance (1.000 test / 0.928 held-out atom acc), while 18.8x-smaller channelwise Option C reaches the highest unsupervised held-out force cosine (0.934 +/- 0.022). Source: results/options_v0/results_options_v0.json.",
+      "bars": [
+        {
+          "name": "Option A",
+          "color": "#64748b",
+          "values": [
+            0.9446,
+            0.5806,
+            0.8963,
+            0.5554
+          ],
+          "sds": [
+            0.0063,
+            0.3595,
+            0.0061,
+            0.3481
+          ]
+        },
+        {
+          "name": "Option B",
+          "color": "#94a3b8",
+          "values": [
+            0.9488,
+            0.3981,
+            0.8399,
+            0.3222
+          ],
+          "sds": [
+            0.0136,
+            0.2,
+            0.0301,
+            0.1487
+          ]
+        },
+        {
+          "name": "Option B (+ --attn_sup 0.1)",
+          "color": "#2563eb",
+          "values": [
+            0.9725,
+            0.9997,
+            0.8875,
+            0.9281
+          ],
+          "sds": [
+            0.0014,
+            0.0002,
+            0.0646,
+            0.0681
+          ]
+        },
+        {
+          "name": "Option C (channelwise CG)",
+          "color": "#0d9488",
+          "values": [
+            0.9724,
+            0.7722,
+            0.9335,
+            0.7563
+          ],
+          "sds": [
+            0.0038,
+            0.2106,
+            0.0217,
+            0.2087
+          ]
+        }
+      ]
+    },
+    {
       "key": "scaling_test",
       "kind": "line",
       "title": "TensorQA-v0 data scaling \u2014 Test split (32 random rotations)",
@@ -228,80 +604,6 @@
       ]
     },
     {
-      "key": "options_abc",
-      "kind": "grouped_bar",
-      "title": "IrrepsToText Options A / B / C & compositional vectors",
-      "yLabel": "Cosine similarity / Atom routing accuracy",
-      "yRange": [
-        0.0,
-        1.05
-      ],
-      "yTicks": [
-        0.0,
-        0.25,
-        0.5,
-        0.75,
-        1.0
-      ],
-      "categories": [
-        "Force Cosine (QM9)",
-        "Atom Routing Acc",
-        "Held-out Force Cos",
-        "Comp. Diff (F_A \u2212 F_B)"
-      ],
-      "caption": "Option A (invariant keys \u00d7 equivariant values), Option B (directional inner-product keys), and Option C (Clebsch\u2013Gordan self-product) under O(3) rotations + reflections. Source: results/options_v0/results_options_v0.md.",
-      "bars": [
-        {
-          "name": "Option A",
-          "color": "#64748b",
-          "values": [
-            0.9559,
-            0.909,
-            0.903,
-            0.7586
-          ],
-          "sds": [
-            0.0,
-            0.0,
-            0.0,
-            0.0057
-          ]
-        },
-        {
-          "name": "Option B",
-          "color": "#2563eb",
-          "values": [
-            0.9588,
-            0.696,
-            0.923,
-            null
-          ],
-          "sds": [
-            0.0,
-            0.0,
-            0.0,
-            0.0
-          ]
-        },
-        {
-          "name": "Option C (CG Product)",
-          "color": "#0d9488",
-          "values": [
-            0.9762,
-            0.92,
-            0.892,
-            0.8897
-          ],
-          "sds": [
-            0.0,
-            0.0,
-            0.0,
-            0.0918
-          ]
-        }
-      ]
-    },
-    {
       "key": "cpu_api_pareto",
       "kind": "grouped_bar",
       "title": "CPU Inference API \u2014 Accuracy across speed variants (1 thread)",
@@ -467,96 +769,6 @@
             0.023,
             0.022,
             0.023
-          ]
-        }
-      ]
-    },
-    {
-      "key": "universe_multirank",
-      "kind": "grouped_bar",
-      "title": "Multi-rank 3D comparison \u2014 1o vectors, 3\u00d73 tensors & routing",
-      "yLabel": "Test score under K = 8 O(3) rotations + reflections",
-      "yRange": [
-        0.0,
-        1.05
-      ],
-      "yTicks": [
-        0.0,
-        0.25,
-        0.5,
-        0.75,
-        1.0
-      ],
-      "categories": [
-        "1o Vector Cos",
-        "Held-out Vec Cos",
-        "0e+2e Tensor Cos",
-        "Atom Routing Acc"
-      ],
-      "caption": "Size-matched 3-seed CPU benchmark under K = 8 random O(3) rotations and mirror flips. Distance-only (Uni-Mol) and 2D graph (GraphMVP) models cannot rotate 1o vectors, while YLM leads on directional vectors and 3\u00d73 matrices. Source: results/cpu_smoke_nov12/.",
-      "bars": [
-        {
-          "name": "GraphMVP / 3D-InfoMax",
-          "color": "#94a3b8",
-          "values": [
-            0.0351,
-            0.0551,
-            0.65,
-            0.75
-          ],
-          "sds": [
-            0.01,
-            0.009,
-            0.003,
-            0.056
-          ]
-        },
-        {
-          "name": "Uni-Mol (3D Distance)",
-          "color": "#e11d48",
-          "values": [
-            0.0661,
-            0.0227,
-            0.6586,
-            0.764
-          ],
-          "sds": [
-            0.022,
-            0.01,
-            0.008,
-            0.024
-          ]
-        },
-        {
-          "name": "EquiLLM (0e Bridge + 1o)",
-          "color": "#2563eb",
-          "values": [
-            0.5356,
-            0.3095,
-            0.9256,
-            0.653
-          ],
-          "sds": [
-            0.04,
-            0.053,
-            0.012,
-            0.013
-          ]
-        },
-        {
-          "name": "YLM-Universe (Ours)",
-          "color": "#0d9488",
-          "values": [
-            0.6292,
-            0.4963,
-            0.9915,
-            0.875
-          ],
-          "sds": [
-            0.038,
-            0.025,
-            0.002,
-            0.04
           ]
         }
       ]

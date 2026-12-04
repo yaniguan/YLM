@@ -172,3 +172,57 @@ def test_sparse_lm_loss_matches_dense_loss_and_gradients_and_atom_preds():
     assert len(dec["atom_preds"]) == 1 and 0 <= dec["atom_preds"][0] < 3
 
 
+def test_probe_causal_lm_uses_vec_atom_pointer_and_dipole_centroid(monkeypatch):
+    """Issue #131: YLMProbe._ask_causal_lm routes force vectors via <vec> atom_preds (not prompt-mean
+    attention dilution) and anchors molecular dipole vectors at the centroid with anchor_atom=None."""
+    from src.toolkit.ingest import StructureFrame
+    from src.toolkit.probe import YLMProbe
+    import src.toolkit.probe as probe_mod
+
+    seed_everything(23)
+    tok = CharTokenizer()
+    model = YLMCausalLM(make_vec_cfg("xattnC", tok=tok, c_tp_mode="channelwise")).eval()
+    water = StructureFrame(
+        Z=[8, 1, 1],
+        pos_bohr=[[0.0, 0.0, 0.0], [1.81, 0.0, 0.0], [-0.45, 1.75, 0.0]],
+        label="water",
+    )
+    probe = YLMProbe.from_causal_lm(model, tokenizer=tok, device="cpu")
+
+    # Force prompt tokens to prefer atom 0 while the <vec> token itself routes sharply to atom 2.
+    def fake_decode_with_vectors(mdl, tokenizer, prompts, max_new=12, batch_size=32, max_len=1024, device="cpu"):
+        return [{"text": f"force {VEC_TOKEN} eV/A", "vectors": [[0.25, -0.5, 0.75]], "atom_preds": [2]}]
+
+    orig_forward = model.forward
+
+    def fake_forward(*args, **kwargs):
+        out = orig_forward(*args, **kwargs)
+        if kwargs.get("output_routing") and "atom_attention" in out:
+            ids = args[0] if args else kwargs["input_ids"]
+            attn_override = torch.zeros_like(out["atom_attention"])
+            attn_override[:, :, 0] = 0.90
+            attn_override[:, :, 1] = 0.05
+            attn_override[:, :, 2] = 0.05
+            vec_mask = ids == tok.vec_id
+            attn_override[vec_mask, 0] = 0.02
+            attn_override[vec_mask, 1] = 0.03
+            attn_override[vec_mask, 2] = 0.95
+            out["atom_attention"] = attn_override
+        return out
+
+    monkeypatch.setattr(probe_mod, "decode_with_vectors", fake_decode_with_vectors)
+    monkeypatch.setattr(model, "forward", fake_forward)
+
+    res_force = probe.ask(water, "What is the force on the second hydrogen atom?")
+    assert res_force.vectors[0].unit == "eV/A"
+    assert res_force.vectors[0].anchor_atom == 2
+    assert np.allclose(res_force.vectors[0].anchor_xyz_angstrom, water.pos_angstrom[2], atol=1e-6)
+    assert int(np.argmax(res_force.pooled_atom_attention)) == 2
+
+    res_dipole = probe.ask(water, "What is the dipole moment of the molecule?")
+    assert res_dipole.vectors[0].unit == "Debye"
+    assert res_dipole.vectors[0].anchor_atom is None
+    assert np.allclose(res_dipole.vectors[0].anchor_xyz_angstrom, water.pos_angstrom.mean(axis=0), atol=1e-6)
+
+
+

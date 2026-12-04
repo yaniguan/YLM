@@ -1,4 +1,4 @@
-/* Clean theme-adaptive interactions + 8-tab YLM Studio controller (works standalone on GitHub Pages + live with ylm serve). */
+/* Clean theme-adaptive interactions + 8-tab YLM Studio controller (standalone on GitHub Pages). */
 (() => {
   'use strict';
 
@@ -162,18 +162,22 @@
   ];
 
   const DEFAULT_BENCH_ROWS = [
-    { model: 'GraphMVP / 3D-InfoMax', scalar_mae: 0.0906, vector_cos: 0.0537, vector_eq_err: 1.35, tensor_cos: 0.7082, routing_acc: 0.868 },
-    { model: 'Uni-Mol (3D Dist-Transformer)', scalar_mae: 0.2373, vector_cos: 0.0474, vector_eq_err: 1.29, tensor_cos: 0.7625, routing_acc: 0.882 },
-    { model: 'EquiLLM (Inv-Bridge + 1o)', scalar_mae: 0.0868, vector_cos: 0.7069, vector_eq_err: 1.16e-6, tensor_cos: 0.9789, routing_acc: 0.861 },
-    { model: 'YLM-Universe FM (Ours)', scalar_mae: 0.0981, vector_cos: 0.7202, vector_eq_err: 9.23e-7, tensor_cos: 0.9968, routing_acc: 0.854 }
+    { model: 'Rule Parser (v0 & +syn)', v0_mae: '—', v0_cos: '—', v0_acc: '—', chem_ood_cos: '0.0000 (0% parse)', eq_err: 0.0 },
+    { model: 'FrameAveraging (8 PCA, MiniLM)', v0_mae: '0.03879', v0_cos: '+0.2500', v0_acc: '0.167', chem_ood_cos: '—', eq_err: 6.69e-6 },
+    { model: 'EquiLLM (0e Bridge + 1o, MiniLM)', v0_mae: '0.00714', v0_cos: '+0.9501', v0_acc: '0.829', chem_ood_cos: '—', eq_err: 4.38e-6 },
+    { model: 'EquiLLM (0e Bridge + 1o, MatSciBERT)', v0_mae: '0.00632', v0_cos: '+0.9621', v0_acc: '0.930', chem_ood_cos: '+0.4798', eq_err: 4.35e-6 },
+    { model: 'Contextual ProgModel + O(3) Exec', v0_mae: '—', v0_cos: '—', v0_acc: '—', chem_ood_cos: '+0.7073 (0.1218 out-only)', eq_err: 4.34e-6 },
+    { model: 'YLM Option C (channelwise) + ptr (MiniLM)', v0_mae: '0.00597', v0_cos: '+0.9693', v0_acc: '0.999', chem_ood_cos: '—', eq_err: 4.27e-6 },
+    { model: 'YLM Option C (channelwise) + ptr (MatSciBERT)', v0_mae: '0.00609', v0_cos: '+0.9685', v0_acc: '0.999', chem_ood_cos: '+0.8305 (0.4337 out-only)', eq_err: 4.26e-6 },
+    { model: 'YLM Option C (channelwise, K=2) + ptr (MatSciBERT)', v0_mae: '0.00647', v0_cos: '+0.9656', v0_acc: '0.998', chem_ood_cos: '—', eq_err: 4.28e-6 }
   ];
 
   const CLI_RECIPES = {
-    studio: `git clone https://github.com/yaniguan/YLM.git && cd YLM\npip install -e . && ylm serve --port 8765\nylm ask examples/water.xyz "What is the force vector on the oxygen atom?" --verify-o3`,
-    api: `# Single-thread CPU inference API (79 ms p50 MatSciBERT, 35 ms int8)\npython -m src.api --smiles "O=C1OC[C@H](F)O1" --question "What is the dipole moment of this molecule?"\n# Optional FastAPI server: POST /predict\nuvicorn src.api:app --host 127.0.0.1 --port 8000`,
-    physics: `# 64-bit 8-law conservation & mirror parity audit\nylm audit-physics r_fec_chiral --precision float64 --rotations 8\n# Ouroboros 2D -> 3D stereochemistry & reactive MD hooks\nylm from-ouroboros "O=C1OC[C@H](F)O1" --verify-enantiomer\nylm scan-traj examples/proton_transfer_traj.extxyz --verify-o3`,
-    lablean: `# Formal Lean 4 protocol verification (lean/) & SHA-256 lab ledger (labledger/)\ncd lean && lake build && lake exe lablean && cd ..\npython -m labledger verify labledger/examples/demo_campaign\npython -m lab.distill --config lab/configs/distill_commercial.json --dry-run --commercial`,
-    factory: `# Verifier-gated QM9 force questions (V0-V3) & LabLean + dual-DB SQL factory\npython scripts/06b_unpack_release.py --download\npython scripts/40_token_factory.py --limit 2000 --out runs/token_factory_v1\npython scripts/41_lab_token_factory.py --seeds 0 1 2 --rounds 6`
+    probe: `git clone https://github.com/yaniguan/YLM.git && cd YLM\npip install -e .\nylm ask examples/water.xyz "What is the force vector on the oxygen atom?" --allow-download --verify-o3 --html water_probe.html`,
+    wave2: `# Unpack official TensorQA-v0 (84,757 questions) & run Wave-2 benchmarks\npython scripts/06b_unpack_release.py --download\npython scripts/68_v0_equivariant_comparison.py --labels data/qm9_xtb.pkl --questions data/tensorqa_v0.json\npython scripts/67_chem_semantic_benchmark.py --labels data/qm9_xtb.pkl --text-encoder matscibert`,
+    generative: `# Autoregressive Qwen2.5-0.5B + Option C (channelwise) + <vec> pointer supervision\npython scripts/65_train_generative_ylm.py --lm hf:Qwen/Qwen2.5-0.5B --mode xattnC \\\n  --c-tp-mode channelwise --attn-sup 0.5 --vec-loss-weight 2.5 --max-train 12000 --epochs 7`,
+    md: `# Pretrained MACE / NequIP backbones & live MD proton-transfer reaction hooks\nylm scan-traj examples/proton_transfer_traj.extxyz --allow-download --verify-o3 --html md_traj.html\nylm solvation examples/li_ec_shell.xyz --allow-download --verify-o3 --html solvation.html\nylm drug examples/indole_pocket.xyz --allow-download --verify-o3 --html drug_lead_opt.html`,
+    posttrain: `# SFT -> DPO -> GRPO post-training & block-causal sequence packing\nylm posttrain --input examples/proton_transfer_traj.extxyz --out runs/demo_lm --steps 20 --dpo-steps 4 --freeze-lm\npython scripts/20_pretrain_lm.py --help && python scripts/21_posttrain.py --help\npython lab/run_m3_distill.py --help`
   };
 
   function buildDefaultZundelFrames() {
@@ -1026,15 +1030,16 @@
     const tbody = document.getElementById('bench-live-tbody');
     if (!tbody) return;
     tbody.innerHTML = rows.map(r => {
-      const isYLM = r.model.includes('YLM');
+      const isYLM = r.model.includes('YLM Option C');
+      const eqStr = Number(r.eq_err) === 0 ? '0' : Number(r.eq_err).toExponential(2);
       return `
         <tr>
           <th class="${isYLM ? 'lime' : ''}">${r.model}</th>
-          <td class="mono">${Number(r.scalar_mae).toFixed(4)}</td>
-          <td class="mono ${r.vector_cos > 0.5 ? 'lime' : ''}">${(r.vector_cos >= 0 ? '+' : '') + Number(r.vector_cos).toFixed(4)}</td>
-          <td class="mono ${r.vector_eq_err < 1e-4 ? 'lime' : 'orange'}">${Number(r.vector_eq_err).toExponential(2)}</td>
-          <td class="mono">${(r.tensor_cos >= 0 ? '+' : '') + Number(r.tensor_cos).toFixed(4)}</td>
-          <td class="mono">${Number(r.routing_acc).toFixed(3)}</td>
+          <td class="mono">${r.v0_mae}</td>
+          <td class="mono ${isYLM ? 'lime' : ''}">${r.v0_cos}</td>
+          <td class="mono ${isYLM ? 'lime' : ''}">${r.v0_acc}</td>
+          <td class="mono ${isYLM && r.chem_ood_cos !== '—' ? 'lime' : ''}">${r.chem_ood_cos}</td>
+          <td class="mono ${Number(r.eq_err) < 1e-4 ? 'lime' : 'orange'}">${eqStr}</td>
         </tr>
       `;
     }).join('');
@@ -1046,25 +1051,10 @@
     renderBenchmarkRows(DEFAULT_BENCH_ROWS);
 
     const statusBadge = document.getElementById('studio-engine-status');
-    const isStaticHost = window.location.hostname.endsWith('.github.io') || window.location.protocol === 'file:';
-    if (isStaticHost) {
-      liveBackend = false;
+    liveBackend = false;
+    if (statusBadge) {
       statusBadge.classList.add('static-mode');
-      statusBadge.textContent = 'Browser Interactive Mode · Run ylm serve for live PyTorch';
-    } else {
-      try {
-        const h = await fetch('/api/health', { method: 'GET' });
-        if (h.ok) {
-          liveBackend = true;
-          statusBadge.innerHTML = `<span class="status-dot"></span> Live PyTorch Engine · Connected`;
-        } else {
-          throw new Error('offline');
-        }
-      } catch {
-        liveBackend = false;
-        statusBadge.classList.add('static-mode');
-        statusBadge.textContent = 'Browser Interactive Mode · Run ylm serve for live PyTorch';
-      }
+      statusBadge.textContent = 'Browser Interactive Sandbox · Run ylm ask --verify-o3 locally';
     }
 
     // Tab 1 controls
@@ -1202,20 +1192,8 @@
 
     // Tab 8 controls
     const benchBtn = document.getElementById('btn-run-bench');
-    benchBtn?.addEventListener('click', async () => {
-      if (!liveBackend) {
-        benchBtn.textContent = 'Start ylm serve locally for live training';
-        setTimeout(() => { benchBtn.textContent = 'Run Live CPU Check'; }, 2200);
-        return;
-      }
-      benchBtn.disabled = true; benchBtn.textContent = 'Training 4 models on CPU…';
-      try {
-        const ep = Number(document.getElementById('bench-epochs').value || 3);
-        const res = await apiPost('/api/eval_benchmark', { epochs: ep, eval_rotations: 4 });
-        if (res.models) renderBenchmarkRows(res.models);
-      } finally {
-        benchBtn.disabled = false; benchBtn.textContent = 'Run Live CPU Check';
-      }
+    benchBtn?.addEventListener('click', () => {
+      renderBenchmarkRows(DEFAULT_BENCH_ROWS);
     });
 
     refreshSymmetryLiveOrStatic();
