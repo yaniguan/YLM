@@ -9,7 +9,7 @@
 | Source | License | Commercial use | Role in YLM `lab/` | Notes |
 |---|---|---|---|---|
 | `YLM commercial_protocols_v1` (`lab/data/commercial_protocols_v1.jsonl`) | `MIT` | Yes | `train_and_eval` | Hand-written wet-lab protocol QA, calculation, step-debug, and step-order items in `lab/protocol_qa.py` format |
-| `Lab Token Factory` (`scripts/41_lab_token_factory.py`) | `MIT` | Yes | `train_and_eval` | Synthetic LabLean-checked protocols and dual-DB SQL records |
+| `Lab Token Factory` ([`archive/pre-slim-2026-12`](https://github.com/yaniguan/YLM/tree/archive/pre-slim-2026-12), `results/lab_token_factory/`) | `MIT` | Yes | `train_and_eval` | Synthetic protocol-checker and dual-DB SQL records |
 | Wet Lab Protocols corpus (Kulkarni et al., ACL WNUT 2018) | `MIT` | Yes | `train_and_eval` | Annotated wet-lab procedures; check upstream repository license file on import |
 | USPTO chemical reactions (Lowe, Figshare 2017) | `CC0-1.0` | Yes | `train_and_eval` | Public-domain patent reaction procedures |
 | `CALiSol-23` electrolyte formulations | `CC-BY-4.0` | Yes (with attribution) | `train_and_eval` | Used in `ablation/protocol_factors/` |

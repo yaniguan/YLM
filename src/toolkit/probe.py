@@ -58,6 +58,11 @@ def _check_and_prepare_elements(
     trained_set = {
         int(z) for z in (trained_elements if trained_elements is not None else DEFAULT_QM9_TRAINED_ELEMENTS)
     }
+    in_bounds_trained = sorted(z_t for z_t in trained_set if 0 <= z_t < n_elements)
+    if not in_bounds_trained:
+        raise ValueError(
+            f"Checkpoint trained_elements={sorted(trained_set)} contains no valid embedding row in [0, {n_elements})."
+        )
     untrained_z = list(dict.fromkeys(int(z) for z in z_arr.tolist() if int(z) > 0 and int(z) not in trained_set))
     if not untrained_z and int(z_arr.max(initial=0)) < n_elements:
         return z_arr, None
@@ -71,8 +76,7 @@ def _check_and_prepare_elements(
         )
 
     mapped = z_arr.copy()
-    in_bounds_trained = sorted(z_t for z_t in trained_set if 0 <= z_t < n_elements)
-    default_trained = 6 if 6 in in_bounds_trained else (in_bounds_trained[0] if in_bounds_trained else 1)
+    default_trained = 6 if 6 in in_bounds_trained else in_bounds_trained[0]
     clamped_pairs: list[str] = []
     for idx, z in enumerate(z_arr.tolist()):
         if z >= n_elements:
@@ -659,10 +663,12 @@ class YLMProbe:
         dtype = self.model.lm.get_input_embeddings().weight.dtype
 
         prompt_ex = Example([Seg(question)], geom)
+        decoded_atom_preds: list[int] = []
         if self.model.vec_head is not None:
             decoded = decode_with_vectors(self.model, tok, [prompt_ex], max_new=max_new, device=self.device)[0]
             gen_text = decoded["text"]
             raw_vecs = [np.asarray(v, dtype=np.float64) for v in decoded["vectors"]]
+            decoded_atom_preds = [int(a) for a in decoded.get("atom_preds", [])]
         else:
             from src.tasks.common import greedy_decode
             gen_text = greedy_decode(self.model, tok, [prompt_ex], max_new=max_new, device=self.device)[0]
@@ -695,11 +701,24 @@ class YLMProbe:
             warnings.extend(self.model.irreps.encoder.last_element_warnings)
 
         ids = batch["input_ids"][0].detach().cpu().tolist()
+        mask_row = batch["attention_mask"][0].detach().cpu().tolist()
+        vec_id = self.model.cfg.vec_token_id if self.model.cfg.vec_token_id is not None else getattr(tok, "vec_id", None)
+        vec_positions = [
+            pos for pos, (tid, m) in enumerate(zip(ids, mask_row))
+            if m and vec_id is not None and tid == vec_id
+        ]
+        emitted_pos = (
+            vec_positions[-len(raw_vecs):]
+            if (raw_vecs and len(vec_positions) >= len(raw_vecs))
+            else vec_positions
+        )
         token_labels = [tok.itos[i] if hasattr(tok, "itos") else tok.decode([i]) for i in ids]
         n_atoms = frame.n_atoms
         if "atom_attention" in out:
             attn_mat = out["atom_attention"][0, :, :n_atoms].detach().cpu().numpy().astype(np.float64)
-            pooled = attn_mat.mean(axis=0)
+            pooled = attn_mat[emitted_pos].mean(axis=0) if (emitted_pos and n_atoms) else attn_mat.mean(axis=0)
+            if not decoded_atom_preds and emitted_pos and n_atoms:
+                decoded_atom_preds = [int(np.argmax(attn_mat[p])) for p in emitted_pos]
         else:
             attn_mat = np.full((len(token_labels), max(n_atoms, 1)), 1.0 / max(n_atoms, 1), dtype=np.float64)
             pooled = attn_mat.mean(axis=0)
@@ -709,12 +728,24 @@ class YLMProbe:
         else:
             ch_norms = {"0e": [1.0] * len(token_labels)}
 
-        top_atom = int(np.argmax(pooled)) if n_atoms else None
-        anchor = frame.pos_angstrom[top_atom].tolist() if top_atom is not None else [0.0, 0.0, 0.0]
-        v_unit = "Debye" if infer_v0_task(question) == 0 else "eV/A"
+        chosen_task = infer_v0_task(question)
+        v_unit = "Debye" if chosen_task == 0 else "eV/A"
+        centroid = frame.pos_angstrom.mean(axis=0).tolist() if n_atoms else [0.0, 0.0, 0.0]
+        fallback_atom = int(np.argmax(pooled)) if n_atoms else None
         vpreds = []
         for idx, rv in enumerate(raw_vecs):
             mag = float(np.linalg.norm(rv))
+            if chosen_task == 0:
+                anchor = centroid
+                anchor_atom = None
+            else:
+                pred_atom = (
+                    decoded_atom_preds[idx]
+                    if idx < len(decoded_atom_preds) and 0 <= decoded_atom_preds[idx] < n_atoms
+                    else fallback_atom
+                )
+                anchor = frame.pos_angstrom[pred_atom].tolist() if pred_atom is not None else [0.0, 0.0, 0.0]
+                anchor_atom = pred_atom
             vpreds.append(VectorPrediction(
                 name=f"vec_{idx}",
                 vector_au=rv.tolist(),
@@ -722,7 +753,7 @@ class YLMProbe:
                 unit=v_unit,
                 magnitude=mag,
                 anchor_xyz_angstrom=anchor,
-                anchor_atom=top_atom,
+                anchor_atom=anchor_atom,
             ))
 
         return ProbeResult(

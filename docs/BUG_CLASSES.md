@@ -20,7 +20,7 @@ Each failure message names the rule, the case index and the seed, so it can be r
 | Source | Bug class | Rule that must always hold | Test |
 |---|---|---|---|
 | PR #20 follow-up (`scripts/16_train_quad.py`) | molecules with no question split used for training or test | each row is in one split or dropped; split S only if the molecule has question split S | `test_quadrupole_splits_never_leak_unsplit_molecules` |
-| #121 / PR #123 | untrained element rows (Li, S, P, Cl) used silently | untrained Z warns by name; in-table Z never changes; out-of-table Z maps only to a trained row; strict mode raises | `test_untrained_elements_warn_and_never_map_into_untrained_rows` |
+| #121 / PR #123, #131 | untrained element rows (Li, S, P, Cl) used silently or empty in-bounds `trained_elements` falling back to row 1 | untrained Z warns by name; in-table Z never changes; out-of-table Z maps only to a trained row; empty in-bounds `trained_elements` raises; strict mode raises | `test_untrained_elements_warn_and_never_map_into_untrained_rows` |
 | #118 / PR #123 | CLI probe silently swaps in hash text states | offline load raises naming the repo and `--allow-text-fallback`; hash states deterministic and unit-norm | `test_text_encoder_never_silently_falls_back_to_hash_states` |
 | #70, PR #126 | packing drops, duplicates or overfills sequences | every non-empty sequence placed once; no row over capacity; too-long sequences raise | `test_bin_packers_keep_every_sequence_once_and_respect_capacity` |
 | #70, PR #126 | packing mixes tokens across samples or keeps running positions | rows rebuild every sequence; positions restart per segment; mask is block-causal | `test_packed_rows_rebuild_every_sequence_exactly` |
@@ -50,8 +50,7 @@ Each failure message names the rule, the case index and the seed, so it can be r
 - No new code bug was found at 50 or 200 cases per rule.
 - `attention_supervision_loss` can return about -1e-8 (not 0) when the attention on the
   force atoms is 1, because it computes `-log(p + eps)`. This is expected and harmless; the
-  test uses the exact floor `-log(1 + eps)`.
-- Note: in `src/toolkit/probe.py`, if a custom `trained_elements` list has no element inside
-  the embedding table, out-of-table atomic numbers fall back to row 1 (H) even if H was not
-  trained. The default QM9 list always has in-table elements, so this needs a broken
-  checkpoint config. It is noted here only; the test does not cover that case.
+  test uses the exact floor `-log(p + eps)` -> `-log(1 + eps)`.
+- Empty or all-out-of-bounds `trained_elements` in `src/toolkit/probe.py` previously fell back to
+  row 1 (H); `_check_and_prepare_elements` now raises `ValueError` (#131) and is checked in
+  `test_untrained_elements_warn_and_never_map_into_untrained_rows`.
