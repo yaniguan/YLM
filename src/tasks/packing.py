@@ -765,3 +765,118 @@ def packed_dpo_step_loss(
         "chosen_logprob": float(pol_c.mean().item()),
         "rejected_logprob": float(pol_r.mean().item()),
     }
+
+
+def flat_varlen_metadata(packed_batch: dict) -> dict:
+    """Flatten a packed batch into the `flash_attn_varlen_func` convention.
+
+    Rows are concatenated into one `(1, B*T)` stream. The global `cu_seqlens` (int32) marks every
+    segment boundary, and each row's tail padding becomes its own segment so no real token ever
+    shares a varlen block with padding or another row. Returns `input_ids`, `position_ids`, `labels`
+    and `cu_seqlens`, `max_seqlen`, and the HF `cu_seq_lens_q/k` / `max_length_q/k` kwargs used by
+    `flash_attention_2` when `position_ids` already reset per segment.
+    """
+    seg = packed_batch["segment_ids"]
+    bsz, width = seg.shape
+    bounds: list[int] = [0]
+    for r in range(bsz):
+        base = r * width
+        cu_row = [int(x) for x in packed_batch["cu_seqlens"][r].tolist()]
+        for end in cu_row[1:]:
+            bounds.append(base + end)
+        if cu_row[-1] < width:
+            bounds.append(base + width)
+    cu = torch.tensor(bounds, dtype=torch.int32, device=seg.device)
+    max_seqlen = int((cu[1:] - cu[:-1]).max().item()) if cu.numel() > 1 else 0
+    return {
+        "input_ids": packed_batch["input_ids"].reshape(1, -1),
+        "position_ids": packed_batch["position_ids"].reshape(1, -1),
+        "labels": packed_batch["labels"].reshape(1, -1),
+        "cu_seqlens": cu,
+        "max_seqlen": max_seqlen,
+        "cu_seq_lens_q": cu,
+        "cu_seq_lens_k": cu,
+        "max_length_q": max_seqlen,
+        "max_length_k": max_seqlen,
+    }
+
+
+def validate_packed_isolation(packed_batch: dict) -> list[str]:
+    """Return a list of boundary-isolation violations (empty list == isolated).
+
+    Checks, per row: `cu_seqlens` agrees with `segment_ids` runs; `position_ids` restart at 0 at
+    every segment start and increase by 1 inside a segment; the first token of every segment after
+    the first is never a label target; `shift_mask` is 0 on every cross-segment transition; and the
+    4D mask blocks every (query, key) pair from different segments or from the future.
+    """
+    errors: list[str] = []
+    seg = packed_batch["segment_ids"]
+    pos = packed_batch["position_ids"]
+    labels = packed_batch["labels"]
+    shift_mask = packed_batch["shift_mask"]
+    reset = bool(packed_batch.get("reset_position_ids", True))
+    for r in range(seg.shape[0]):
+        cu = [int(x) for x in packed_batch["cu_seqlens"][r].tolist()]
+        for k, (a, b) in enumerate(zip(cu[:-1], cu[1:])):
+            ids = seg[r, a:b]
+            if b <= a or not bool((ids == ids[0]).all()) or int(ids[0]) < 0:
+                errors.append(f"row {r} segment {k}: cu_seqlens [{a},{b}) does not match one segment_id run")
+                continue
+            if reset:
+                want = torch.arange(b - a, dtype=pos.dtype, device=pos.device)
+                if not torch.equal(pos[r, a:b], want):
+                    errors.append(f"row {r} segment {k}: position_ids do not restart at 0")
+            if a > 0 and int(labels[r, a]) != -100:
+                errors.append(f"row {r} segment {k}: first token is a label target across the boundary")
+            if a > 0 and float(shift_mask[r, a - 1]) != 0.0:
+                errors.append(f"row {r} segment {k}: shift_mask lets token {a - 1} predict token {a}")
+        if cu[-1] < seg.shape[1] and bool((seg[r, cu[-1]:] >= 0).any()):
+            errors.append(f"row {r}: tokens after cu_seqlens[-1] carry a segment id")
+    if bool(packed_batch.get("block_diagonal_mask", True)):
+        allow = packed_batch["attention_mask_4d"][:, 0] == 0
+        t = seg.shape[1]
+        causal = torch.ones((t, t), dtype=torch.bool, device=seg.device).tril()
+        same = (seg[:, :, None] == seg[:, None, :]) & (seg[:, :, None] >= 0)
+        real_q = (seg >= 0)[:, :, None].expand_as(allow)
+        bad = allow & real_q & ~(same & causal[None])
+        if bool(bad.any()):
+            errors.append(f"attention_mask_4d allows {int(bad.sum())} cross-segment or future (query, key) pairs")
+    return errors
+
+
+def segment_leakage(
+    model,
+    packed_a: dict,
+    packed_b: dict,
+    *,
+    probe_segment: int,
+) -> dict:
+    """Measure how much `probe_segment` changes between two packs that differ only in OTHER segments.
+
+    Runs a forward and backward pass on each pack with the loss restricted to `probe_segment`
+    tokens, and returns the max absolute difference of that segment's logits and of every parameter
+    gradient. With correct isolation both are exactly zero (up to float round-off).
+    """
+    def run(batch: dict) -> tuple[torch.Tensor, list[torch.Tensor]]:
+        model.zero_grad(set_to_none=True)
+        out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask_4d"],
+                    position_ids=batch["position_ids"], use_cache=False)
+        logits = out["logits"] if isinstance(out, dict) else out.logits
+        sel = batch["segment_ids"] == int(probe_segment)
+        probe = logits[sel]
+        tgt_sel = batch["shift_segment_ids"] == int(probe_segment)
+        tgt = batch["input_ids"][:, 1:][tgt_sel]
+        loss = F.cross_entropy(logits[:, :-1][tgt_sel].float(), tgt) if bool(tgt_sel.any()) else probe.sum() * 0.0
+        loss.backward()
+        grads = [p.grad.detach().clone() if p.grad is not None else torch.zeros_like(p) for p in model.parameters()]
+        return probe.detach().clone(), grads
+
+    la, ga = run(packed_a)
+    lb, gb = run(packed_b)
+    model.zero_grad(set_to_none=True)
+    if la.shape != lb.shape:
+        raise ValueError("probe segment has different lengths in the two packs")
+    return {
+        "max_logit_diff": float((la - lb).abs().max().item()) if la.numel() else 0.0,
+        "max_grad_diff": max((float((x - y).abs().max().item()) for x, y in zip(ga, gb)), default=0.0),
+    }
