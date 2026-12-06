@@ -66,6 +66,7 @@ def make_examples(labels, questions, split: str, limit: int, seed: int = 0) -> l
             "pos": np.asarray(lab["pos"], dtype=np.float64),
         }
         if q["task"] == "dipole":
+            atom = -1
             vec_phys = np.asarray(lab["dipole"], dtype=np.float64) * AU_DIPOLE_TO_DEBYE
             if not np.isfinite(vec_phys).all() or np.linalg.norm(vec_phys) < 0.05:
                 continue
@@ -82,7 +83,7 @@ def make_examples(labels, questions, split: str, limit: int, seed: int = 0) -> l
             Example(
                 segs=[Seg(q["question"]), Seg(ans, "answer")],
                 geom=geom,
-                meta={"vec_targets": [vec_phys.tolist()], "task": q["task"], "question": q["question"]},
+                meta={"vec_targets": [vec_phys.tolist()], "task": q["task"], "atom": atom, "question": q["question"]},
             )
         )
     return examples
@@ -95,6 +96,7 @@ def evaluate_generative(model: YLMCausalLM, tok, eval_examples: list[Example], d
     decoded = decode_with_vectors(model, tok, prompts, max_new=max_new, batch_size=64, device=device)
 
     vec_rate = 0
+    atom_hits = []
     by_task = {"dipole": {"cos": [], "mae": []}, "force": {"cos": [], "mae": []}}
     for ex, dec in zip(eval_examples, decoded):
         tgt = np.asarray(ex.meta["vec_targets"][0], dtype=np.float64)
@@ -103,6 +105,9 @@ def evaluate_generative(model: YLMCausalLM, tok, eval_examples: list[Example], d
             pred = np.asarray(dec["vectors"][0], dtype=np.float64)
         else:
             pred = np.zeros(3, dtype=np.float64)
+        if ex.meta["task"] == "force" and ex.meta.get("atom", -1) >= 0:
+            ap = dec.get("atom_preds", [])
+            atom_hits.append(float(bool(ap) and int(ap[0]) == int(ex.meta["atom"])))
         cos = float(np.dot(pred, tgt) / max(np.linalg.norm(pred) * np.linalg.norm(tgt), 1e-12))
         mae = float(np.abs(pred - tgt).mean())
         by_task[ex.meta["task"]]["cos"].append(cos)
@@ -143,6 +148,7 @@ def evaluate_generative(model: YLMCausalLM, tok, eval_examples: list[Example], d
         "force": {
             "cosine": round(float(np.mean(by_task["force"]["cos"])), 4),
             "mae_ev_ang": round(float(np.mean(by_task["force"]["mae"])), 4),
+            "atom_acc": round(float(np.mean(atom_hits)), 4) if atom_hits else None,
             "zero_vector_mae_ev_ang": round(float(zv["force"]["mae"]), 4),
             "zero_vector_cosine": zv["force"]["cosine_status"],
             "n": len(by_task["force"]["cos"]),
@@ -283,6 +289,10 @@ def main():
     ap.add_argument("--v0-ckpt", default="checkpoints/v0/ylm_matscibert_s0.pt")
     ap.add_argument("--out-dir", default="checkpoints/generative_v0")
     ap.add_argument("--lm", default="tiny", help="'tiny' (offline CharTokenizer) or 'hf:<model_id>' (e.g. hf:Qwen/Qwen2.5-0.5B)")
+    ap.add_argument("--mode", default="xattnA", choices=["xattnA", "xattnB", "xattnC"], help="IrrepsAdapter cross-attention mode")
+    ap.add_argument("--c-tp-mode", default="fully_connected", choices=["fully_connected", "channelwise"])
+    ap.add_argument("--attn-sup", type=float, default=0.0, help="Pointer CE weight supervising <vec> atom_attention on force target atoms")
+    ap.add_argument("--vec-loss-weight", type=float, default=0.5, help="Weight on 3D <vec> MSE loss")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--bf16", action="store_true", help="Enable bfloat16 autocast during training forward pass")
     ap.add_argument("--freeze-lm-below", type=int, default=0, help="Freeze HF decoder blocks below this layer index for fast/regularized fine-tuning")
@@ -322,7 +332,8 @@ def main():
     if args.lm.startswith("hf:"):
         default_adapters = [max(12, args.freeze_lm_below), 23] if "0.5B" in args.lm else None
         cfg = YLMConfig(
-            mode="xattnA",
+            mode=args.mode,
+            c_tp_mode=args.c_tp_mode,
             lm=args.lm,
             bos_token_id=tok.bos_id,
             eos_token_id=tok.eos_id,
@@ -331,12 +342,13 @@ def main():
             adapter_layers=default_adapters,
             vec_readout=True,
             vec_token_id=tok.vec_id,
-            vec_loss_weight=0.5,
+            vec_loss_weight=args.vec_loss_weight,
             freeze_encoder=True,
         )
     else:
         cfg = YLMConfig(
-            mode="xattnA",
+            mode=args.mode,
+            c_tp_mode=args.c_tp_mode,
             lm=args.lm,
             vocab_size=tok.vocab_size,
             n_positions=256,
@@ -350,7 +362,7 @@ def main():
             adapter_layers=[2],
             vec_readout=True,
             vec_token_id=tok.vec_id,
-            vec_loss_weight=0.5,
+            vec_loss_weight=args.vec_loss_weight,
             freeze_encoder=True,
         )
     model = YLMCausalLM(cfg)
@@ -425,14 +437,22 @@ def main():
             eos_pos[:, 0] = False
             b["labels"][eos_pos] = tok.eos_id
             vt = torch.tensor([ex.meta["vec_targets"][0] for ex in batch_ex], dtype=torch.float32, device=device)
+            atom_t = torch.tensor([int(ex.meta.get("atom", -1)) for ex in batch_ex], dtype=torch.long, device=device)
             idx_t = torch.tensor(batch_idx, dtype=torch.long, device=device)
             max_n = int(train_amask[idx_t].sum(dim=1).max().item())
             gf = (train_x[idx_t, :max_n], train_amask[idx_t, :max_n])
             mi = model_inputs(b)
             mi.pop("geom", None)
             with torch.autocast(device_type="cuda" if device.startswith("cuda") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
-                out = model(**mi, geom_feats=gf, vec_targets=vt)
+                out = model(**mi, geom_feats=gf, vec_targets=vt, output_routing=(args.attn_sup > 0.0), sparse_lm_loss=True)
                 loss = out["loss"]
+                if args.attn_sup > 0.0 and "atom_attention" in out and "vec_mask" in out:
+                    attn_vec = out["atom_attention"][out["vec_mask"]].float()
+                    is_frc = (atom_t >= 0) & (atom_t < attn_vec.shape[-1])
+                    if bool(is_frc.any()):
+                        p_tgt = attn_vec[is_frc].gather(1, atom_t[is_frc].unsqueeze(1)).squeeze(1)
+                        ptr_loss = -torch.log(p_tgt.clamp(min=1e-8)).mean()
+                        loss = loss + args.attn_sup * ptr_loss
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trainable, 2.0)
@@ -444,7 +464,8 @@ def main():
         score = val_m["vec_emission_rate"] + val_m["dipole"]["cosine"] + val_m["force"]["cosine"]
         print(
             f"epoch {ep:02d} | loss={np.mean(losses):.4f} | val vec_rate={val_m['vec_emission_rate']:.3f} "
-            f"dip_cos={val_m['dipole']['cosine']:.3f} frc_cos={val_m['force']['cosine']:.3f}",
+            f"dip_cos={val_m['dipole']['cosine']:.3f} frc_cos={val_m['force']['cosine']:.3f} "
+            f"atom_acc={val_m['force']['atom_acc']}",
             flush=True,
         )
         if score > best_score:
@@ -467,8 +488,12 @@ def main():
         {
             "model_cfg": cfg.to_dict(),
             "args": {
-                "arm": "xattnA_vec",
+                "arm": f"{args.mode}_vec",
                 "lm": args.lm,
+                "mode": args.mode,
+                "c_tp_mode": args.c_tp_mode,
+                "attn_sup": float(args.attn_sup),
+                "vec_loss_weight": float(args.vec_loss_weight),
                 "freeze_lm_below": int(args.freeze_lm_below),
                 "seed": args.seed,
                 "epochs": args.epochs,
@@ -497,6 +522,10 @@ def main():
     results = {
         "status": "MEASURED",
         "lm": args.lm,
+        "mode": args.mode,
+        "c_tp_mode": args.c_tp_mode,
+        "attn_sup": float(args.attn_sup),
+        "vec_loss_weight": float(args.vec_loss_weight),
         "freeze_lm_below": int(args.freeze_lm_below),
         "trainable_params": int(sum(p.numel() for p in trainable)),
         "device": device,

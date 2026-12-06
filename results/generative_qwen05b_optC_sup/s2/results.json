@@ -1,0 +1,134 @@
+{
+  "status": "MEASURED",
+  "lm": "hf:Qwen/Qwen2.5-0.5B",
+  "mode": "xattnC",
+  "c_tp_mode": "channelwise",
+  "attn_sup": 0.5,
+  "vec_loss_weight": 2.5,
+  "freeze_lm_below": 20,
+  "trainable_params": 196087906,
+  "device": "cpu",
+  "device_name": "AMD EPYC 9634 84-Core Processor (g19)",
+  "checkpoint": "/u/scratch/y/yaniguan/autolab_gpu/ylm_runs/qwen05b_optC_sup_ckpt_s2_g19",
+  "checkpoint_sha256": "7d4700f63e4a03b073997e4fb5f47c644d0d8ad0151d0f84cc04045f64e11d99",
+  "param_counts": {
+    "lm": 493790848,
+    "lm_non_embedding": 357898112,
+    "encoder": 161984,
+    "adapters": 521090,
+    "prefix_projector": 0,
+    "vec_readout": 23328,
+    "geometry_pathway": 706402,
+    "total": 494497250
+  },
+  "adapter_gates": [
+    0.12897159159183502,
+    0.3043871521949768
+  ],
+  "test": {
+    "n_eval": 200,
+    "vec_emission_rate": 1.0,
+    "dipole": {
+      "cosine": 0.9725,
+      "mae_debye": 0.3751,
+      "zero_vector_mae_debye": 1.6274,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "force": {
+      "cosine": 0.9182,
+      "mae_ev_ang": 0.3679,
+      "atom_acc": 1.0,
+      "zero_vector_mae_ev_ang": 2.0564,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "zero_vector": {
+      "dipole": {
+        "mae_debye": 1.6274,
+        "cosine": "undefined",
+        "n": 100
+      },
+      "force": {
+        "mae_ev_ang": 2.0564,
+        "cosine": "undefined",
+        "n": 100
+      }
+    },
+    "o3_equivariance": {
+      "mean_rotation_rel_err": 5.652585675100205e-06,
+      "mean_reflection_rel_err": 5.652585675100205e-06
+    },
+    "sample_generations": [
+      {
+        "question": "What is the dipole moment of this molecule?",
+        "generated": " -> dipole <vec> Debye"
+      },
+      {
+        "question": "Give the molecular dipole vector.",
+        "generated": " -> dipole <vec> Debye"
+      },
+      {
+        "question": "Predict the electric dipole moment.",
+        "generated": " -> dipole <vec> Debye"
+      },
+      {
+        "question": "Predict the force felt by the carbon atom bonded to three carbons.",
+        "generated": " -> force (C) <vec> eV/A"
+      }
+    ]
+  },
+  "test_heldout": {
+    "n_eval": 200,
+    "vec_emission_rate": 1.0,
+    "dipole": {
+      "cosine": 0.9443,
+      "mae_debye": 0.303,
+      "zero_vector_mae_debye": 1.471,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "force": {
+      "cosine": 0.9426,
+      "mae_ev_ang": 0.3853,
+      "atom_acc": 0.99,
+      "zero_vector_mae_ev_ang": 1.9529,
+      "zero_vector_cosine": "undefined",
+      "n": 100
+    },
+    "zero_vector": {
+      "dipole": {
+        "mae_debye": 1.471,
+        "cosine": "undefined",
+        "n": 100
+      },
+      "force": {
+        "mae_ev_ang": 1.9529,
+        "cosine": "undefined",
+        "n": 100
+      }
+    },
+    "o3_equivariance": {
+      "mean_rotation_rel_err": 9.087557285309898e-07,
+      "mean_reflection_rel_err": 9.087557285309898e-07
+    },
+    "sample_generations": [
+      {
+        "question": "What dipole does this compound have?",
+        "generated": " -> dipole <vec> Debye"
+      },
+      {
+        "question": "Report the total dipole of the structure.",
+        "generated": " -> dipole <vec> Debye"
+      },
+      {
+        "question": "What dipole does this compound have?",
+        "generated": " -> dipole <vec> Debye"
+      },
+      {
+        "question": "What dipole does this compound have?",
+        "generated": " -> dipole <vec> Debye"
+      }
+    ]
+  }
+}

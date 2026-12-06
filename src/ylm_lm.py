@@ -413,7 +413,8 @@ class YLMCausalLM(nn.Module):
 
     def forward(self, input_ids, attention_mask, labels=None, geom=None, geom_feats=None,
                 output_hidden: bool = False, vec_targets=None, vec_mask=None,
-                output_routing: bool = False, position_ids=None, vec_counts=None) -> dict:
+                output_routing: bool = False, position_ids=None, vec_counts=None,
+                sparse_lm_loss: bool = False) -> dict:
         emb = self.lm.get_input_embeddings()(input_ids)
         is_4d_mask = attention_mask.ndim == 4
         if is_4d_mask and position_ids is None:
@@ -448,9 +449,19 @@ class YLMCausalLM(nn.Module):
         self._vec_stream = None
         self._capture_routing = bool(output_routing and len(self.adapters) > 0)
         self._attn_stream = []
+        backbone = getattr(self.lm, "model", None) or getattr(self.lm, "transformer", None)
+        use_sparse = bool(sparse_lm_loss and labels is not None and backbone is not None and hasattr(self.lm, "lm_head"))
         try:
-            out = self.lm(inputs_embeds=emb, attention_mask=mask, position_ids=position_ids,
-                          output_hidden_states=(output_hidden or self.vec_head is not None), use_cache=False)
+            if use_sparse:
+                base_out = backbone(inputs_embeds=emb, attention_mask=mask, position_ids=position_ids, use_cache=False)
+                h_full = base_out.last_hidden_state if hasattr(base_out, "last_hidden_state") else base_out[0]
+                h_final = h_full[:, n_prefix:]
+                logits = None
+            else:
+                out = self.lm(inputs_embeds=emb, attention_mask=mask, position_ids=position_ids,
+                              output_hidden_states=(output_hidden or self.vec_head is not None), use_cache=False)
+                logits = out.logits[:, n_prefix:]
+                h_final = out.hidden_states[-1][:, n_prefix:] if (output_hidden or self.vec_head is not None) else None
             vec_stream = self._vec_stream
             attn_stream = list(self._attn_stream)
         finally:
@@ -458,23 +469,31 @@ class YLMCausalLM(nn.Module):
             self._vec_stream = None
             self._capture_routing = False
             self._attn_stream = []
-        logits = out.logits[:, n_prefix:]
         res = {"logits": logits, "n_prefix": n_prefix}
         if output_routing and attn_stream:
             res["atom_attention"] = torch.stack(attn_stream, dim=0).mean(dim=0)[:, n_prefix:]
             if vec_stream is not None:
                 res["side_irreps"] = vec_stream[:, n_prefix:]
         if output_hidden:
-            res["hidden"] = out.hidden_states[-1][:, n_prefix:]
+            res["hidden"] = h_final
         if labels is not None:
-            nll = token_nll(logits, labels)
-            n = (labels[:, 1:] != -100).sum()
-            res["nll"] = nll
-            res["loss"] = nll.sum() / n.clamp(min=1)
+            if use_sparse:
+                lbl = labels[:, 1:]
+                valid = lbl != -100
+                if bool(valid.any()):
+                    logits_sup = self.lm.lm_head(h_final[:, :-1][valid])
+                    res["loss"] = nn.functional.cross_entropy(logits_sup.float(), lbl[valid], reduction="mean")
+                else:
+                    res["loss"] = h_final.sum() * 0.0
+            else:
+                nll = token_nll(logits, labels)
+                n = (labels[:, 1:] != -100).sum()
+                res["nll"] = nll
+                res["loss"] = nll.sum() / n.clamp(min=1)
         if self.vec_head is not None:
             with torch.autocast(device_type=emb.device.type, enabled=False):
                 vdtype = self.vec_head.weight.dtype
-                h_last = out.hidden_states[-1][:, n_prefix:].to(vdtype)
+                h_last = h_final.to(vdtype)
                 g_vec = torch.sigmoid(self.vec_gate(self.vec_norm(h_last)))[..., self._vec_expand]
                 vec_all = self.vec_head(g_vec * vec_stream.to(vdtype))
             res["vec_all"] = vec_all

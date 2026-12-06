@@ -1,0 +1,362 @@
+{
+  "status": "MEASURED",
+  "arms": {
+    "frame_avg_minilm": {
+      "n_seeds": 3,
+      "trainable_params": 417412,
+      "encoder_mode": "raw_pos_pca_8frames",
+      "test": {
+        "dipole_mae": {
+          "mean": 0.17395,
+          "std": 0.02078
+        },
+        "dipole_cos": {
+          "mean": 0.91359,
+          "std": 0.01721
+        },
+        "force_mae": {
+          "mean": 0.03879,
+          "std": 0.0009
+        },
+        "force_cos": {
+          "mean": 0.24996,
+          "std": 0.03574
+        },
+        "atom_acc": {
+          "mean": 0.16681,
+          "std": 0.0844
+        },
+        "eq_err_mean": 6.68664157880509e-06
+      },
+      "test_heldout": {
+        "dipole_mae": {
+          "mean": 0.18029,
+          "std": 0.01887
+        },
+        "dipole_cos": {
+          "mean": 0.91058,
+          "std": 0.01702
+        },
+        "force_mae": {
+          "mean": 0.03924,
+          "std": 0.00093
+        },
+        "force_cos": {
+          "mean": 0.23899,
+          "std": 0.0383
+        },
+        "atom_acc": {
+          "mean": 0.1713,
+          "std": 0.08523
+        },
+        "eq_err_mean": 6.665864020760637e-06
+      }
+    },
+    "equillm_minilm": {
+      "n_seeds": 3,
+      "trainable_params": 346498,
+      "encoder_mode": "frozen_v0_60ep (checkpoints/v0/ylm_matscibert_s0.pt)",
+      "test": {
+        "dipole_mae": {
+          "mean": 0.08311,
+          "std": 0.001
+        },
+        "dipole_cos": {
+          "mean": 0.97898,
+          "std": 0.00019
+        },
+        "force_mae": {
+          "mean": 0.00714,
+          "std": 0.00087
+        },
+        "force_cos": {
+          "mean": 0.95012,
+          "std": 0.01114
+        },
+        "atom_acc": {
+          "mean": 0.82916,
+          "std": 0.11794
+        },
+        "eq_err_mean": 4.375126839780326e-06
+      },
+      "test_heldout": {
+        "dipole_mae": {
+          "mean": 0.14588,
+          "std": 0.04015
+        },
+        "dipole_cos": {
+          "mean": 0.97151,
+          "std": 0.00435
+        },
+        "force_mae": {
+          "mean": 0.00827,
+          "std": 0.00161
+        },
+        "force_cos": {
+          "mean": 0.93624,
+          "std": 0.02189
+        },
+        "atom_acc": {
+          "mean": 0.828,
+          "std": 0.11788
+        },
+        "eq_err_mean": 4.417994659888791e-06
+      }
+    },
+    "equillm_matscibert": {
+      "n_seeds": 3,
+      "trainable_params": 397186,
+      "encoder_mode": "frozen_v0_60ep (checkpoints/v0/ylm_matscibert_s0.pt)",
+      "test": {
+        "dipole_mae": {
+          "mean": 0.08213,
+          "std": 0.00111
+        },
+        "dipole_cos": {
+          "mean": 0.97918,
+          "std": 0.00052
+        },
+        "force_mae": {
+          "mean": 0.00632,
+          "std": 0.00027
+        },
+        "force_cos": {
+          "mean": 0.96206,
+          "std": 0.00236
+        },
+        "atom_acc": {
+          "mean": 0.93021,
+          "std": 0.0166
+        },
+        "eq_err_mean": 4.346070757795435e-06
+      },
+      "test_heldout": {
+        "dipole_mae": {
+          "mean": 0.16229,
+          "std": 0.01784
+        },
+        "dipole_cos": {
+          "mean": 0.97141,
+          "std": 0.00699
+        },
+        "force_mae": {
+          "mean": 0.0071,
+          "std": 0.00048
+        },
+        "force_cos": {
+          "mean": 0.95187,
+          "std": 0.00553
+        },
+        "atom_acc": {
+          "mean": 0.92869,
+          "std": 0.02331
+        },
+        "eq_err_mean": 4.38189529935092e-06
+      }
+    },
+    "ylm_optA_minilm": {
+      "n_seeds": 3,
+      "trainable_params": 185985,
+      "encoder_mode": "frozen_v0_60ep (checkpoints/v0/ylm_matscibert_s0.pt)",
+      "test": {
+        "dipole_mae": {
+          "mean": 0.0865,
+          "std": 0.00034
+        },
+        "dipole_cos": {
+          "mean": 0.97722,
+          "std": 0.00033
+        },
+        "force_mae": {
+          "mean": 0.01693,
+          "std": 0.00587
+        },
+        "force_cos": {
+          "mean": 0.81619,
+          "std": 0.083
+        },
+        "atom_acc": {
+          "mean": 0.29742,
+          "std": 0.38614
+        },
+        "eq_err_mean": 4.870017164648743e-06
+      },
+      "test_heldout": {
+        "dipole_mae": {
+          "mean": 0.17331,
+          "std": 0.03135
+        },
+        "dipole_cos": {
+          "mean": 0.93138,
+          "std": 0.01513
+        },
+        "force_mae": {
+          "mean": 0.02179,
+          "std": 0.00297
+        },
+        "force_cos": {
+          "mean": 0.74306,
+          "std": 0.03221
+        },
+        "atom_acc": {
+          "mean": 0.25077,
+          "std": 0.31786
+        },
+        "eq_err_mean": 5.035370880553576e-06
+      }
+    },
+    "ylm_optC_cw_attn0p1_minilm": {
+      "n_seeds": 3,
+      "trainable_params": 785345,
+      "encoder_mode": "frozen_v0_60ep (checkpoints/v0/ylm_matscibert_s0.pt)",
+      "test": {
+        "dipole_mae": {
+          "mean": 0.08414,
+          "std": 0.00041
+        },
+        "dipole_cos": {
+          "mean": 0.9788,
+          "std": 0.00118
+        },
+        "force_mae": {
+          "mean": 0.00597,
+          "std": 4e-05
+        },
+        "force_cos": {
+          "mean": 0.96932,
+          "std": 0.00075
+        },
+        "atom_acc": {
+          "mean": 0.99948,
+          "std": 0.00025
+        },
+        "eq_err_mean": 4.272908881830517e-06
+      },
+      "test_heldout": {
+        "dipole_mae": {
+          "mean": 0.21381,
+          "std": 0.03269
+        },
+        "dipole_cos": {
+          "mean": 0.94605,
+          "std": 0.03123
+        },
+        "force_mae": {
+          "mean": 0.007,
+          "std": 0.00017
+        },
+        "force_cos": {
+          "mean": 0.95499,
+          "std": 0.00384
+        },
+        "atom_acc": {
+          "mean": 0.99557,
+          "std": 0.00107
+        },
+        "eq_err_mean": 4.325211496810273e-06
+      }
+    },
+    "ylm_optC_cw_attn0p1_matscibert": {
+      "n_seeds": 3,
+      "trainable_params": 885185,
+      "encoder_mode": "frozen_v0_60ep (checkpoints/v0/ylm_matscibert_s0.pt)",
+      "test": {
+        "dipole_mae": {
+          "mean": 0.08584,
+          "std": 0.00034
+        },
+        "dipole_cos": {
+          "mean": 0.98018,
+          "std": 0.00063
+        },
+        "force_mae": {
+          "mean": 0.00609,
+          "std": 5e-05
+        },
+        "force_cos": {
+          "mean": 0.96847,
+          "std": 0.00022
+        },
+        "atom_acc": {
+          "mean": 0.9986,
+          "std": 0.00014
+        },
+        "eq_err_mean": 4.257029104337562e-06
+      },
+      "test_heldout": {
+        "dipole_mae": {
+          "mean": 0.16336,
+          "std": 0.0086
+        },
+        "dipole_cos": {
+          "mean": 0.96113,
+          "std": 0.00089
+        },
+        "force_mae": {
+          "mean": 0.00823,
+          "std": 0.00041
+        },
+        "force_cos": {
+          "mean": 0.94342,
+          "std": 0.00043
+        },
+        "atom_acc": {
+          "mean": 0.98152,
+          "std": 0.00404
+        },
+        "eq_err_mean": 4.313230116774018e-06
+      }
+    },
+    "ylm_optC_cw_k2_attn0p1_matscibert": {
+      "n_seeds": 3,
+      "trainable_params": 1988737,
+      "encoder_mode": "frozen_v0_60ep (checkpoints/v0/ylm_matscibert_s0.pt)",
+      "test": {
+        "dipole_mae": {
+          "mean": 0.08206,
+          "std": 0.00126
+        },
+        "dipole_cos": {
+          "mean": 0.98108,
+          "std": 0.00027
+        },
+        "force_mae": {
+          "mean": 0.00647,
+          "std": 0.00028
+        },
+        "force_cos": {
+          "mean": 0.96559,
+          "std": 0.00246
+        },
+        "atom_acc": {
+          "mean": 0.99784,
+          "std": 0.00054
+        },
+        "eq_err_mean": 4.276199585243982e-06
+      },
+      "test_heldout": {
+        "dipole_mae": {
+          "mean": 0.1451,
+          "std": 0.00821
+        },
+        "dipole_cos": {
+          "mean": 0.96245,
+          "std": 0.00484
+        },
+        "force_mae": {
+          "mean": 0.00778,
+          "std": 0.00012
+        },
+        "force_cos": {
+          "mean": 0.95406,
+          "std": 0.00074
+        },
+        "atom_acc": {
+          "mean": 0.99539,
+          "std": 0.00073
+        },
+        "eq_err_mean": 4.33259674537112e-06
+      }
+    }
+  }
+}
