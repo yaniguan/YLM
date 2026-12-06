@@ -1,0 +1,96 @@
+{
+  "status": "MEASURED",
+  "arm": "equillm_matscibert",
+  "spec": {
+    "kind": "equillm",
+    "text": "matscibert"
+  },
+  "seed": 1,
+  "trainable_params": 397186,
+  "encoder_mode": "frozen_v0_60ep (checkpoints/v0/ylm_matscibert_s0.pt)",
+  "epochs": 25,
+  "eval_rotations": 32,
+  "wall_seconds": 767.88,
+  "test": {
+    "dipole": {
+      "mae": 0.08160034567117691,
+      "cosine": 0.978782057762146,
+      "eq_err_mean": 4.7278440433728974e-06,
+      "eq_err_max": 7.202084816526622e-05,
+      "atom_acc": null
+    },
+    "force": {
+      "mae": 0.006670148577541113,
+      "cosine": 0.9587300419807434,
+      "eq_err_mean": 4.345084107626462e-06,
+      "eq_err_max": 6.786453741369769e-05,
+      "atom_acc": 0.9149903655052185
+    }
+  },
+  "test_o3": {
+    "dipole": {
+      "mae": 0.08160034567117691,
+      "cosine": 0.978782057762146,
+      "eq_err_mean": 4.7278440433728974e-06,
+      "eq_err_max": 7.202084816526622e-05,
+      "atom_acc": null
+    },
+    "force": {
+      "mae": 0.006670148111879826,
+      "cosine": 0.9587300419807434,
+      "eq_err_mean": 4.345084562373813e-06,
+      "eq_err_max": 6.786453741369769e-05,
+      "atom_acc": 0.9149903655052185
+    }
+  },
+  "test_heldout": {
+    "dipole": {
+      "mae": 0.13745348155498505,
+      "cosine": 0.9789412021636963,
+      "eq_err_mean": 4.717274350696243e-06,
+      "eq_err_max": 5.7960274716606364e-05,
+      "atom_acc": null
+    },
+    "force": {
+      "mae": 0.007782784290611744,
+      "cosine": 0.9443197846412659,
+      "eq_err_mean": 4.425532551977085e-06,
+      "eq_err_max": 0.00012698772479780018,
+      "atom_acc": 0.9039705991744995
+    }
+  },
+  "test_heldout_o3": {
+    "dipole": {
+      "mae": 0.13745349645614624,
+      "cosine": 0.9789412021636963,
+      "eq_err_mean": 4.717274350696243e-06,
+      "eq_err_max": 5.7960274716606364e-05,
+      "atom_acc": null
+    },
+    "force": {
+      "mae": 0.007782783824950457,
+      "cosine": 0.9443197250366211,
+      "eq_err_mean": 4.425533006724436e-06,
+      "eq_err_max": 0.00012698772479780018,
+      "atom_acc": 0.9039705991744995
+    }
+  },
+  "provenance": {
+    "questions_path": "/u/scratch/y/yaniguan/YLM/data/tensorqa_v0.json",
+    "questions_sha256": "67790c6d815c9f834a7bda76d64cfe0b765f76fdece793a280327cf8fb339951",
+    "text_cache_path": "/u/scratch/y/yaniguan/YLM/data/text_matscibert.pt",
+    "text_cache_sha256": "8d05158ac17517d4b60fa74ff788a5b151344a56c595f8018e969d87132191ff",
+    "split_counts": {
+      "train": 61619,
+      "val": 7732,
+      "test": 7703,
+      "test_heldout": 7703
+    },
+    "eval_rotations": 32,
+    "eval_reflections": true,
+    "eval_seed": 0,
+    "git_commit": "d747a635e2d412af88c3c574b446529f5a340fb1",
+    "torch_version": "2.11.0+cu128",
+    "e3nn_version": "0.5.9"
+  }
+}

@@ -131,3 +131,44 @@ def test_hf_tokenizer_decode_preserves_vec_token_while_stripping_other_specials(
     hf_tok.pad_id = 0
     assert hf_tok.decode([1, 4, 9, 5, 2, 0]) == f" -> dipole {VEC_TOKEN} Debye"
 
+
+def test_sparse_lm_loss_matches_dense_loss_and_gradients_and_atom_preds():
+    seed_everything(23)
+    tok = CharTokenizer()
+    model_dense = YLMCausalLM(make_vec_cfg("xattnC", tok, c_tp_mode="channelwise"))
+    for adapter in model_dense.adapters:
+        adapter.gate.data.fill_(0.4)
+    import copy
+    model_sparse = copy.deepcopy(model_dense)
+
+    geom = water_geom()
+    exs = [
+        Example([Seg("force on H="), Seg(f"{VEC_TOKEN} eV/A", "answer")], geom),
+        Example([Seg("dipole="), Seg(f"{VEC_TOKEN} D", "answer")], geom),
+    ]
+    batch = collate(exs, tok, 40, loss_kinds=["answer"])
+    vt = torch.tensor([[0.2, -0.1, 0.3], [-0.4, 0.2, 0.1]])
+
+    seed_everything(99)
+    out_d = model_dense(**model_inputs(batch), vec_targets=vt, output_routing=True, sparse_lm_loss=False)
+    seed_everything(99)
+    out_s = model_sparse(**model_inputs(batch), vec_targets=vt, output_routing=True, sparse_lm_loss=True)
+    torch.testing.assert_close(out_s["loss"], out_d["loss"], atol=1e-6, rtol=1e-6)
+    torch.testing.assert_close(out_s["atom_attention"], out_d["atom_attention"], atol=1e-6, rtol=1e-6)
+
+    out_d["loss"].backward()
+    out_s["loss"].backward()
+    for (_, pd), (_, ps) in zip(model_dense.named_parameters(), model_sparse.named_parameters()):
+        if pd.grad is not None or ps.grad is not None:
+            torch.testing.assert_close(ps.grad, pd.grad, atol=1e-5, rtol=1e-5)
+
+    forced_head = torch.nn.Linear(model_dense.cfg.n_embd, tok.vocab_size, bias=True)
+    with torch.no_grad():
+        forced_head.weight.zero_()
+        forced_head.bias.zero_()
+        forced_head.bias[tok.vec_id] = 50.0
+    model_dense.lm.set_output_embeddings(forced_head)
+    dec = decode_with_vectors(model_dense, tok, [Example([Seg("force=")], geom)], max_new=1)[0]
+    assert len(dec["atom_preds"]) == 1 and 0 <= dec["atom_preds"][0] < 3
+
+
