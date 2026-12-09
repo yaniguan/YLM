@@ -1,0 +1,29 @@
+{
+  "status": "MEASURED",
+  "script": "scripts/72_geo2seq_text_baseline.py --frame-check",
+  "n_molecules": 30,
+  "n_query_pairs": 255,
+  "n_transforms_per_pair": 1000,
+  "transforms": "Haar-random rotations, every second one multiplied by -1 (improper reflection)",
+  "decimals": 2,
+  "degenerate_rate": 0.0431,
+  "planar_rate": 0.1961,
+  "degenerate_smiles": [
+    "C#C",
+    "C#N",
+    "N#CC#N"
+  ],
+  "non_degenerate_non_planar": {
+    "n": 205,
+    "max_frame_err": 3.247402347028583e-15,
+    "max_local_coord_err_bohr": 1.3100631690576847e-14,
+    "max_vec_rel_err": 2.9282944339988417e-15,
+    "mean_string_match": 1.0
+  },
+  "planar_non_degenerate": {
+    "n": 39,
+    "max_vec_rel_err_rotations": 9.24808149876991e-16,
+    "max_vec_rel_err_reflections": 9.744749235671152e-16
+  },
+  "max_roundtrip_err_bohr": 0.033102003374348654
+}
