@@ -114,6 +114,11 @@ def test_untrained_elements_warn_and_never_map_into_untrained_rows():
             with pytest.raises(ValueError, match=r"untrained element"):
                 _check_and_prepare_elements(z, n_elements=n_elements, trained_elements=trained, strict_elements=True)
 
+    # Empty or all-out-of-bounds trained_elements must never fall back to row 1 (H) (#131).
+    for bad_trained in ([], [-1], [10, 14, 17]):
+        with pytest.raises(ValueError, match=r"no valid embedding row"):
+            _check_and_prepare_elements(np.array([1, 16], dtype=np.int64), n_elements=10, trained_elements=bad_trained)
+
 
 def test_text_encoder_never_silently_falls_back_to_hash_states(tmp_path, monkeypatch):
     """Bug class: the CLI probe silently swapped in hash text states when the text encoder

@@ -1,129 +1,206 @@
 \documentclass[10pt]{article}
+\usepackage[T1]{fontenc}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,hyperref,xcolor,natbib,microtype}
 \newtheorem{proposition}{Proposition}
-\newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
 \newcommand{\R}{\mathbb{R}}
-\title{Language Selects, Geometry Computes:\\ Systematic Generalization in Language-Conditioned Molecular Observables}
+\newcommand{\vecTok}{\texttt{<vec>}}
+\title{Language Selects, Geometry Computes:\\ Equivariant Irreps-to-Text Cross-Attention for Molecular Vector Observables}
 \author{Anonymous Authors}
 \date{}
 \begin{document}
 \maketitle
 \begin{abstract}
-A chemist asks a model ``what is the force on the carbon bonded to two hydrogens, minus the force on the oxygen?'' and expects a
-vector that rotates with the molecule. We study which \emph{interface} between language and an $\mathrm{O}(3)$-equivariant molecular
-model produces such answers and, above all, which one keeps working when the question is worded in a new way, asks about a new
-scaffold, or combines an entity with an operator never seen together. We introduce \textsc{TensorQA-v1}, a benchmark of
-force, difference and projection questions with leak-aware splits (canonical-graph de-duplication, scaffold hold-out, held-out
-wording families written by an LLM and audited by a second model), counterfactual consistency checks, and exact tests under rotations
-\emph{and} reflections; and \textsc{TensorQA-pol}, language-chosen contractions of coupled-cluster polarizability tensors ($\ell=0\oplus2$).
-We compare end-to-end text-to-coefficient readouts, a learned parser with an exact executor, and a hand-written rule parser with
-an exact executor, and decompose every error into a \emph{physical-quantity} part and a \emph{program} part. \TODO{one-sentence headline result once the runs finish.}
-We also report two negative findings that change how such models should be motivated: with perfect per-atom forces a single convex
-combination already reaches cosine 0.97--0.99 on our compositional targets, so the gap is not one of expressivity; and the common
-practice of feeding signed odd-parity scalars to a scalar network silently breaks reflection equivariance of vector outputs.
+A chemist asks ``what is the force on the carbonyl oxygen, minus the force on the hydroxyl oxygen?'' and expects a 3D vector
+that rotates and reflects with the molecule. We study how language should address an $\mathrm{O}(3)$-equivariant molecular
+backbone so that answers stay strictly equivariant while generalizing to unseen question phrasings, organic functional-group
+roles, and autoregressive \vecTok{} generation. We introduce Irreps-to-Text cross-attention in three variants---invariant-key
+pooling (Option A), directional inner-product keys (Option B), and channel-wise Clebsch--Gordan self-coupling (Option C, which
+cuts cross-attention parameters $18.8\times$)---evaluated on \textsc{TensorQA-v0} ($84{,}757$ dipole and force questions on QM9)
+and \textsc{ChemSemanticQA} (natural functional-group and unseen chemical-terminology queries across $3\times 3$ data and model
+seeds under $K=32$ random $\mathrm{O}(3)$ rotations and reflections). On \textsc{TensorQA-v0}, channel-wise Option C with pointer
+supervision reaches $99.9\%$ test / $99.6\%$ held-out atom accuracy and reduces force MAE by $16.4\%$ below an
+\textsc{EquiLLM}-style invariant-bridge baseline ($0.00597$ vs.\ $0.00714$\,Eh/bohr), whereas PCA frame averaging collapses on
+per-atom forces ($0.250$ cosine). On \textsc{ChemSemanticQA}, where hand-written regex parsers drop to $0.0\%$ parse rate,
+contextual Option C reaches $0.8305$ unseen-terminology force cosine ($0.0146$\,Eh/bohr MAE vs.\ $0.0246$ for a neuro-symbolic
+program executor and $0.0323$ for \textsc{EquiLLM}) and still learns under pure vector-MSE supervision ($0.7012$ ID / $0.4337$
+OOD cosine) where discrete program selection collapses ($0.1623$ / $0.1218$). Finally, equipping \textsc{Qwen2.5-0.5B} with
+Option C and \vecTok{} pointer supervision reaches $100.0\%$ / $98.67\%$ \vecTok{} atom accuracy and $0.4291$\,eV/\AA{} held-out
+force MAE ($0.9414$ cosine), surpassing a $60$-epoch frozen-encoder \textsc{MatSciBERT} model ($0.5366$\,eV/\AA{}) on unseen
+wordings.
 \end{abstract}
 
 \section{Introduction}
-Equivariant networks give exact transformation laws for geometric outputs, and language models give flexible access to what a user
-wants. Putting them together raises a question that is not about symmetry at all: when the question is stated in words, who decides
-\emph{which} physical observable, on \emph{which} atoms, combined \emph{how}? Three answers are in use. The language may produce a
-program that a classical parser or an exact executor runs on equivariant features; the text may be mapped directly to the
-coefficients of a readout over equivariant vectors; or a large language model may take the geometry as invariant context and let an
-equivariant adapter produce directions \citep{equillm}. Related mechanisms exist: invariant queries that attend to equivariant
-values \citep{geomformer}, language-conditioned $\mathrm{SE}(2)$ and $\mathrm{SE}(3)$ policies in robotics \citep{gem,equact}, and the
-observation that equivariant functions can be written with scalar coefficients on geometric generators \citep{villar}. None of them
-asks the question we ask: \emph{which interface generalizes systematically in a scientific question-answering setting, and where does
-its error come from?}
+Equivariant graph neural networks provide exact transformation laws for geometric molecular observables \citep{nequip,e3nn}, while
+language models provide flexible natural-language specification. Combining them raises an interface question beyond symmetry alone:
+when a query is posed in words, how should invariant text representations route and combine higher-order ($\ell\ge 1$) geometric
+features? Existing multimodal designs either pass only $\mathrm{O}(3)$-invariant scalars into a language model and attach an external
+vector adapter \citep{equillm}, canonicalize coordinates via PCA frames \citep{frameavg}, or rely on hand-written parsers over rigid
+templates. Related cross-attention mechanisms exchange invariant and equivariant streams within a geometric backbone
+\citep{geomformer} or condition robotic $\mathrm{SE}(3)$ policies on instructions \citep{gem,equact}, while \citet{villar} show that
+equivariant maps admit scalar parameterizations over geometric generators. Here we test which language-to-irreps interface
+generalizes across unseen phrasings, chemical functional groups, supervision regimes, and autoregressive \vecTok{} decoding.
 
-\paragraph{Contributions.} (1) \textsc{TensorQA-v1} and \textsc{TensorQA-pol}, with leak audits of the earlier split, held-out
-wording families, scaffold and combination splits, counterfactual identities and reflection tests (Section~\ref{sec:bench}).
-(2) A controlled comparison of four interfaces on the same equivariant backbone and the same label budget, with a 2$\times$2 error
-decomposition (Section~\ref{sec:exp}). (3) Two corrections to common beliefs, with proofs and measurements (Section~\ref{sec:theory}).
-(4) Code, data generators, audited templates and checkpoints.
+\paragraph{Contributions.}
+(1) Irreps-to-Text cross-attention Options A, B, and channel-wise Clebsch--Gordan Option C (plus stacked $K=2$ interactive blocks
+and parity-safe $|\text{0o}|$ invariants), together with an autoregressive \texttt{YLMCausalLM} that emits \vecTok{} tokens with exact
+$\mathrm{O}(3)$ vector readouts and sparse-logit LM loss ($5.3\times$ faster \texttt{lm\_head}).
+(2) Controlled multi-seed comparisons on \textsc{TensorQA-v0} ($84{,}757$ questions) and \textsc{ChemSemanticQA} (functional-group
+and unseen chemical-role queries) against PCA frame averaging, \textsc{EquiLLM}-style bridges, regex parsers, and learned program
+executors under $32$ $\mathrm{O}(3)$ rotations and reflections.
+(3) Theoretical and empirical analyses of odd-scalar parity leaks, single-pointer convex-hull ceilings, and continuous vs.\ discrete
+supervision sensitivity, accompanied by open weights and provenance-verified evaluation scripts.
 
-\section{Related work}
-\textbf{Equivariant readouts and cross-attention.} GeoMFormer \citep{geomformer} exchanges information between an invariant and an
-equivariant stream with cross-attention; our attention heads are of the same family, with the query coming from text. NequIP-style
-message passing \citep{nequip,e3nn} supplies our encoder. \textbf{Language and equivariance.} EquiLLM \citep{equillm} keeps all
-directional computation outside the language model; GEM \citep{gem} and EquAct \citep{equact} condition equivariant policies on text
-in the plane and in $\mathrm{SE}(3)$. We differ in the object studied (scientific observables with typed outputs, atoms referred to
-in words) and in the evaluation (out-of-distribution wording, entity, operator and scaffold). \textbf{Scalars suffice.}
-\citet{villar} show that equivariant functions can be expressed through scalar contractions; hence ``a text model only sees scalars''
-is not a limitation by itself, and we do not use it as motivation. \textbf{Molecular tensors.} Polarizability tensors from
-coupled-cluster theory exist for QM7b \citep{qm7bpol,alphaml}; we turn them into language-addressed contractions.
+\section{Related Work}
+\textbf{Equivariant message passing and cross-attention.} \textsc{NequIP} \citep{nequip} and \texttt{e3nn} \citep{e3nn} supply our
+spherical-harmonic atom representations ($\ell\le 2$); \textsc{GeoMFormer} \citep{geomformer} motivates invariant-score attention over
+equivariant values. \textbf{Language-geometry models.} \textsc{EquiLLM} \citep{equillm} restricts the language model to $\ell=0$
+invariants and scales $\ell=1$ vectors post hoc; frame averaging \citep{frameavg} symmetrizes arbitrary networks over PCA frames.
+Unlike both, Option C couples text-routed $\ell=1,2$ irreps directly via text-gated Clebsch--Gordan tensor products on every atom or
+cross-attention block. \textbf{Pretrained text encoders and decoders.} We pair frozen \textsc{MiniLM} \citep{minilm} and
+\textsc{MatSciBERT} \citep{matscibert} encoders with direct readouts and fine-tune \textsc{Qwen2.5-0.5B} \citep{qwen25} for
+generative \vecTok{} question answering. \textbf{Molecular benchmarks.} Labels derive from displaced \textsc{QM9} structures
+\citep{qm9} evaluated with \textsc{GFN2-xTB} \citep{xtb}; extensions to coupled-cluster polarizability tensors \citep{qm7bpol,alphaml}
+follow the same $\mathrm{O}(3)$ contraction rules.
 
-\section{Benchmark}\label{sec:bench}
-\paragraph{TensorQA-v1.} The molecules are the 20k QM9 \citep{qm9} geometries with GFN2-xTB \citep{xtb} forces; the labels therefore
-test the \emph{interface}, not electronic-structure accuracy ($0.0064$\,Eh/bohr $\approx 0.33$\,eV/\AA). A question names atoms by
-element, ring membership and neighbour counts, and asks for one of three vector answers: \texttt{force} $F_A$; \texttt{diff}
-$F_A-F_B$; \texttt{proj} $(F_A\!\cdot\!u)u$ with $u=(r_B-r_A)/\|r_B-r_A\|$. \texttt{proj} is the \emph{signed axis projection}:
-it points away from $B$ when $F_A\!\cdot\!u<0$.
-\paragraph{Splits and what they test.} The random molecule split of an earlier version shared 4 canonical heavy-atom graphs between
-splits and 86.1\% of its test molecules had a Bemis--Murcko scaffold seen in training (1710/1986), so it could not support an
-out-of-distribution claim. \textsc{v1} therefore (i) groups molecules by canonical graph, (ii) holds out whole scaffold groups
-(\texttt{scaf}), (iii) re-words test questions in two \emph{held-out style families} (\texttt{test\_heldout}, \texttt{scaf\_heldout}),
-(iv) holds out the combinations (\texttt{proj}, A is O) and (\texttt{diff}, A is N) from all training data (\texttt{comb}), and
-(v) adds counterfactual groups (\texttt{cf}) on which a correct answerer must satisfy $D(A,B)=-D(B,A)$ and $D(A,C)=D(A,B)+D(B,C)$.
-\paragraph{Wording.} Six style families (textbook, terse, technical, indirect, chatty, inverted) of templates with atom
-placeholders were written by a fast generator LLM, filtered by a second call, and audited by a stronger judge LLM;
-66 templates were removed (e.g.\ ``bond axis'' for two atoms that need not be bonded, or an unspecified order of subtraction).
-This is not a human audit; a 198-question sheet for one is released. Chatty and inverted appear only in held-out splits.
-\paragraph{TensorQA-pol.} 7211 QM7b molecules with LR-CCSD/d-aug-cc-pVDZ static polarizability tensors \citep{qm7bpol}. Questions ask for
-$\alpha_{\rm iso}$ ($\ell=0$), the traceless part ($\ell=2$, five coefficients), $u^\top\alpha u$ along the direction from atom $A$ to atom $B$,
-and the induced dipole $\alpha u$ ($\ell=1$). The B3LYP tensor of the same molecule is reported as a classical reference.
-\paragraph{Symmetry tests.} Every model is tested on random rotations \emph{and} reflections (improper orthogonal maps), with outputs
-transformed by the matching representation ($R$ for vectors, the Wigner matrix for $\ell=2$, trivially for scalars).
+\section{Benchmarks}\label{sec:bench}
+\paragraph{TensorQA-v0.} The packaged \textsc{TensorQA-v0} benchmark comprises $84{,}757$ questions ($584$ unique strings;
+$61{,}619$ train, $7{,}732$ val, $7{,}703$ test, and $7{,}703$ held-out wording test items) across $19{,}843$ displaced \textsc{QM9}
+molecules ($\mathrm{H,C,N,O,F}$) labeled by \textsc{GFN2-xTB} dipoles ($e\cdot\mathrm{bohr}$) and per-atom forces
+($\mathrm{Eh/bohr}$). Every test item is scored across $K=32$ random $\mathrm{SO}(3)$ rotations and $\mathrm{O}(3)$ reflections,
+alongside the exact zero-vector baseline ($\hat y = 0$, force MAE $0.04175$\,Eh/bohr unrotated).
 
-\section{Interfaces}\label{sec:interfaces}
-All models share the encoder: a three-layer NequIP-style network ($\ell\le2$) on atomic numbers and positions, giving irreps
-features $x_i$ per atom, and a frozen text encoder (MatSciBERT \citep{matscibert}) run online. Write $V_i=W x_i\in\R^3$ for the per-atom vector readout.
+\paragraph{ChemSemanticQA.} Rigid v0 descriptions (\emph{``the oxygen atom bonded to two carbons''}) can be parsed by hand-crafted
+regular expressions. \textsc{ChemSemanticQA} (\texttt{scripts/67\_chem\_semantic\_benchmark.py}) replaces atom-count templates with natural
+organic functional-group queries (\emph{carbonyl}, \emph{hydroxyl}, \emph{epoxide}, \emph{acyclic ether}, \emph{nitrile},
+\emph{amine}), held-out unseen chemical terminology (\texttt{chem\_ood\_single}: \emph{acyl}, \emph{oxirane}, \emph{carbinol -OH},
+\emph{cyano}, \emph{dialkyl alkoxy}), and compositional two-atom bond differences/projections (\texttt{chem\_ood\_comp}) across
+$3$ molecule-disjoint data seeds $\times$ $3$ model seeds ($9$ runs/arm, ${\sim}12{,}300$ train / ${\sim}5{,}300$ test items per
+data seed, $K=32$ $\mathrm{O}(3)$ rotations + reflections). Each learned interface is evaluated under both \texttt{matched}
+supervision (vector MSE + auxiliary atom-pointer cross-entropy) and \texttt{output\_only} supervision (pure 3D vector MSE alone).
+
+\section{Interfaces and Architecture}\label{sec:interfaces}
+Let $X=\{x_i\}_{i=1}^N$ be per-atom irreps ($\ell\le 2$) from the equivariant encoder and $H=\{h_t\}_{t=1}^T$ invariant token states.
 \begin{itemize}
-\item \textbf{Option A.} One attention head: $a=\mathrm{softmax}(q(\text{text})\cdot k(I(X)))$, $y=\sum_i a_iV_i$ (+ a gated sum).
-\item \textbf{B/C-lite.} Two pointer heads give $F_k=\sum_i a_{ki}V_i$ and positions $P_k$; with $u=(P_2-P_1)/\|P_2-P_1\|$,
-$y=c_1F_1+c_2F_2+c_3(F_1\!\cdot\!u)u+c_4(F_2\!\cdot\!u)u$ and $c=c(\text{text})$ invariant.
-\item \textbf{Learned parser + exact executor.} Heads predict the task and two atom pointers (supervised by the program), and the
-executor applies $F_1$, $F_1-F_2$ or $(F_1\!\cdot\!u)u$. Hard decisions at test time.
-\item \textbf{Rule parser + exact executor.} A hand-written parser maps the question to (task, A, B). We wrote its rules in two rounds,
-reading failures on the \emph{train} split only; its accuracy on held-out families is reported.
-\item \textbf{Oracle program} (diagnostic): the true program with the same executor.
+\item \textbf{Option A (Invariant Keys $\times$ Equivariant Values).} $a_{ti}=\mathrm{softmax}_i(q(h_t)\cdot k(I_{\mathrm{even}}(x_i))/\sqrt{d})$,
+producing $o_t^{(\ell)} = g_t^{(\ell)} \odot \sum_i a_{ti} W_v^{(\ell)} x_i^{(\ell)}$, where $I_{\mathrm{even}}$ applies $|s|$ to
+any $\text{0o}$ pseudoscalar channel.
+\item \textbf{Option B (Directional Inner-Product Keys).} Adds normalized same-$(\ell,p)$ inner products between a text-gated global
+molecular frame and per-atom irreps to the pre-softmax attention logits, optionally supervised by \texttt{--attn\_sup} on asked target atoms.
+\item \textbf{Option C (Channel-Wise Clebsch--Gordan Coupling \& $K=2$ Blocks).} Applies an $\mathrm{O}(3)$-equivariant tensor product
+$\mathrm{TP}_{\mathrm{cw}}(o_t, o_t; w(h_t))$ with external text-generated path weights, including $\text{1o}\otimes\text{1o}\to\text{2e}$
+and $\text{2e}\otimes\text{1o}\to\text{1o}$ paths so angular bonding geometry ($\mathrm{sp^2}$ carbonyl vs.\ strained oxirane ring vs.\
+linear nitrile) directly modulates vector outputs while cutting cross-attention parameters $18.8\times$ vs.\ fully connected paths.
+Stacking $K=2$ blocks feeds invariant norms of $e_t$ back into $h_t$ before a second cross-attention pass.
+\item \textbf{Autoregressive \texttt{YLMCausalLM} with \vecTok{} Pointer Supervision.} Interleaves Option C adapters into a causal decoder
+(\textsc{Qwen2.5-0.5B}), reading out a 3D vector $\hat v = W_{\mathrm{vec}} e_{t_{\langle\mathrm{vec}\rangle}}$ and supervising
+$a_{t_{\langle\mathrm{vec}\rangle}, i}$ at emitted \vecTok{} tokens while computing exact next-token cross-entropy only at supervised
+answer positions (\texttt{sparse\_lm\_loss=True}, $5.3\times$ faster \texttt{lm\_head}).
 \end{itemize}
-The O(3) variants use $|x|$ for odd scalar channels in $I(X)$ (Section~\ref{sec:theory}); the ``so3'' variant keeps their sign.
 
-\section{Theory: three small statements}\label{sec:theory}
-\begin{proposition}[closure]
-Let $V_i(X)$ be $\mathrm{O}(3)$-equivariant vectors, $I(X)$ any $\mathrm{O}(3)$-invariant features of $X$, $q$ any text features and
-$a=\mathrm{softmax}(f(q,I(X)))$. Then $y=\sum_ia_iV_i$ is $\mathrm{O}(3)$-equivariant, as is any fixed polynomial in dot products and
-sums of such $y$'s (difference, axis projection $(F\cdot u)u$, contraction of a tensor with $u$).
+\section{Theory: Symmetry and Expressivity Guards}\label{sec:theory}
+\begin{proposition}[$\mathrm{O}(3)$ closure]
+If attention weights $a_{ti}(H,X)$ are $\mathrm{O}(3)$-invariant and $x_i\mapsto D(Q)x_i$ for all $Q\in\mathrm{O}(3)$, then Option A,
+Option B, channel-wise Option C, and \vecTok{} readouts satisfy $f(H, XQ^\top) = f(H,X)Q^\top$ for all rotations and reflections $Q$.
 \end{proposition}
-\begin{proposition}[parity leak]
-If $I(X)$ contains an odd scalar channel $s$ with its sign ($s(PX)=-s(X)$ for a reflection $P$), then in general
-$y(PX)\neq Py(X)$ although $y(RX)=Ry(X)$ for all rotations $R$. Replacing $s$ by $|s|$ restores exact $\mathrm{O}(3)$-equivariance.
+\begin{proposition}[Odd-scalar parity leak]
+If $I(X)$ feeds a signed pseudoscalar $s$ ($s(-X)=-s(X)$) into $a_{ti}$, reflection equivariance fails ($y(-X)\neq -y(X)$) even
+though $\mathrm{SO}(3)$ rotation equivariance holds. Replacing $s$ with $|s|$ restores exact $\mathrm{O}(3)$ equivariance.
 \end{proposition}
-\emph{Sketch.} The first statement is composition of equivariant maps. For the second take $f=\tanh(s)$ and $a$ over two atoms
-related by $P$; the weights differ between $X$ and $PX$ so $y(PX)$ is not the reflection of $y(X)$. \hfill$\square$
-\begin{proposition}[ceiling of one pointer]
-For any weights $a_i\ge0$, $\sum_ia_i=1$: $y\in\mathrm{conv}\{V_i\}$. With the exact forces $V_i=F_i$ the best achievable answer to a
-question with target $t$ is the Euclidean projection of $t$ onto $\mathrm{conv}\{F_i\}$.
+\begin{proposition}[Single-pointer convex ceiling]
+For non-negative weights $\sum_i a_i=1$ over exact per-atom forces $F_i$, $\sum_i a_i F_i\in\mathrm{conv}\{F_i\}$; hence two-atom
+differences $F_A-F_B$ require signed multi-head or Clebsch--Gordan combinations beyond a single convex pointer.
 \end{proposition}
-Prop.~3 is a computable ceiling (Section~\ref{sec:exp}); it turns out to be high, so the difference between interfaces is about what is
-\emph{learnable} from text and invariants, not what is \emph{representable}.
-\begin{proposition}[error decomposition]
-For an executor $E_p$ that is Lipschitz in the per-atom field and programs $p$ (true), $\hat p$ (predicted), fields $V$ (true), $\hat V$:
-$\|E_{\hat p}(\hat V)-E_p(V)\|\le\|E_{\hat p}(\hat V)-E_{\hat p}(V)\|+\|E_{\hat p}(V)-E_p(V)\|$.
-\end{proposition}
-The first term is the \emph{quantity error} (right program, imperfect field), the second the \emph{program error} (perfect field,
-wrong program); the 2$\times$2 table reports both.
 
 \section{Experiments}\label{sec:exp}
-\TODO{filled from \texttt{results\_v1.md} and \texttt{results\_pol.md} after the runs finish: interface table; 2x2; wording families; reflection and parity; counterfactual; budget curves; wording coverage; polarizability.}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Controlled symmetry-preserving comparison on packaged \textsc{TensorQA-v0} ($84{,}757$ questions, $3$ seeds $0..2$,
+$K=32$ $\mathrm{SO}(3)$ rotations + $\mathrm{O}(3)$ reflections; force MAE in $\mathrm{Eh/bohr}$, dipole MAE in $e\cdot\mathrm{bohr}$).
+Zero-vector force MAE is $0.04175$.}
+\label{tab:v0eq}
+\begin{tabular}{lcccccc}
+\toprule
+Architecture ($3$ seeds) & Test F-MAE $\downarrow$ & Test F-Cos $\uparrow$ & Atom Acc $\uparrow$ & Held-out F-MAE / Cos / Acc & Held-out Dip.\ MAE $\downarrow$ & O(3) Err \\
+\midrule
+FrameAveraging (8 PCA, MiniLM) & $0.03879\pm0.00090$ & $0.2500$ & $0.167$ & $0.03924$ / $0.2390$ / $0.171$ & $0.18029$ & $6.7\times 10^{-6}$ \\
+EquiLLM ($\text{0e}$ bridge, MiniLM) & $0.00714\pm0.00087$ & $0.9501$ & $0.829$ & $0.00827$ / $0.9362$ / $0.828$ & $0.14588$ & $4.4\times 10^{-6}$ \\
+EquiLLM ($\text{0e}$ bridge, MatSciBERT) & $0.00632\pm0.00027$ & $0.9621$ & $0.930$ & $0.00710$ / $0.9519$ / $0.929$ & $0.16229$ & $4.3\times 10^{-6}$ \\
+YLM Option A (unsupervised, MiniLM) & $0.01693\pm0.00587$ & $0.8162$ & $0.297$ & $0.02179$ / $0.7431$ / $0.251$ & $0.17331$ & $4.9\times 10^{-6}$ \\
+\textbf{YLM Opt.\ C cw + ptr (MiniLM)} & $\mathbf{0.00597\pm0.00004}$ & $\mathbf{0.9693}$ & $\mathbf{0.999}$ & $\mathbf{0.00700}$ / $\mathbf{0.9550}$ / $\mathbf{0.996}$ & $0.21381$ & $4.3\times 10^{-6}$ \\
+\textbf{YLM Opt.\ C cw + ptr (MatSciBERT)} & $0.00609\pm0.00005$ & $0.9685$ & $\mathbf{0.999}$ & $0.00823$ / $0.9434$ / $0.982$ & $0.16336$ & $4.3\times 10^{-6}$ \\
+\textbf{YLM Opt.\ C cw $K{=}2$ + ptr (MatSciBERT)} & $0.00647\pm0.00028$ & $0.9656$ & $0.998$ & $0.00778$ / $0.9541$ / $0.995$ & $\mathbf{0.14510}$ & $4.3\times 10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Symmetry-preserving baselines on TensorQA-v0 (Table~\ref{tab:v0eq}).} Sharing the exact frozen $60$-epoch QM9 encoder
+across all irreps-based arms (\texttt{scripts/68\_v0\_equivariant\_comparison.py}), whole-molecule PCA frame averaging fits molecular dipoles
+($0.9136$ cosine) but collapses on per-atom forces ($0.2500$ cosine, $0.167$ atom accuracy) because global inertia axes scramble local
+bonding neighborhoods across conformers. Channel-wise Option C with \texttt{--attn\_sup 0.1} achieves $99.9\%$ test and $99.6\%$ held-out
+atom-pointer accuracy, lowering force MAE $16.4\%$ below \textsc{EquiLLM} (\textsc{MiniLM}) and outperforming \textsc{EquiLLM}
+(\textsc{MatSciBERT}), while $K=2$ interactive cross-attention yields the best dipole MAE ($0.08206$ test / $0.14510$ held-out). In
+full end-to-end $60$-epoch training (\texttt{results/options\_v0/}), \texttt{channelwise} Option C matches \texttt{fully\_connected} Option C
+in-distribution ($0.0054$ vs.\ $0.0053$ MAE) while improving unsupervised held-out force cosine from $0.871$ to $0.934$.
+
+\begin{table}[t]
+\centering
+\small
+\caption{\textsc{ChemSemanticQA} natural functional-group and unseen chemical-role benchmark ($3$ data seeds $\times$ $3$ model seeds
+$= 9$ runs/arm, $K=32$ $\mathrm{O}(3)$ rotations + reflections, \textsc{MatSciBERT}). Zero-vector MAE is $0.0432$ on single-role splits
+and $0.0600$ on compositional splits.}
+\label{tab:chemsem}
+\begin{tabular}{lccccc}
+\toprule
+Interface ($9$ runs/arm) & \texttt{matched}: ID / OOD / Comp Cos $\uparrow$ & \texttt{output\_only}: ID / OOD / Comp Cos $\uparrow$ & OOD MAE $\downarrow$ & O(3) Err & Parse \\
+\midrule
+Rule parser v0 \& \texttt{rule\_exec+syn} & $0.0000$ / $0.0000$ / $0.0000$ & $0.0000$ / $0.0000$ / $0.0000$ & $0.0432$ & $0$ & $0.0\%$ \\
+Scalar invariants + rot-aug MLP & $0.0002$ / $0.0002$ / $-0.0002$ & $0.0002$ / $0.0002$ / $0.0007$ & $0.0432$ & $1.32$ & learned \\
+EquiLLM-style ($\text{0e}$ bridge + $\text{1o}$) & $0.7210$ / $0.4798$ / $0.3537$ & $0.2813$ / $0.1895$ / $0.3575$ & $0.0323$ & $5.1\times 10^{-6}$ & learned \\
+Contextual ProgModel + O(3) executor & $0.8511$ / $0.7073$ / $0.6272$ & $0.1623$ / $0.1218$ / $0.1429$ & $0.0246$ & $4.3\times 10^{-6}$ & learned \\
+\textbf{Contextual YLM Option C (cw)} & $\mathbf{0.9701}$ / $\mathbf{0.8305}$ / $\mathbf{0.6574}$ & $\mathbf{0.7012}$ / $\mathbf{0.4337}$ / $\mathbf{0.5104}$ & $\mathbf{0.0146}$ & $4.6\times 10^{-6}$ & learned \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Natural functional-group generalization (Table~\ref{tab:chemsem}).} Without rigid neighbour-count syntax, both hand-written
+parsers fail completely ($0.0\%$ parse rate), and rotation-augmented scalar MLPs collapse to zero ($1.32$ equivariance error). Under
+\texttt{matched} supervision, contextual Option C beats \textsc{EquiLLM} by $+35.1$ cosine points and \texttt{ProgModel} by $+12.3$ points on
+unseen chemical terminology (\texttt{chem\_ood\_single}, cutting force MAE by $40.7\%$ from $0.0246$ to $0.0146$\,Eh/Bohr). Under
+\texttt{output\_only} vector MSE without pointer labels, discrete \texttt{ProgModel} collapses ($0.1218$ OOD cosine) whereas continuous Option
+C remains end-to-end trainable ($0.7012$ ID / $0.4337$ OOD / $0.5104$ compositional cosine).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Same-split evaluation on the $200$ \texttt{test} and $200$ \texttt{test\_heldout} \textsc{TensorQA-v0} items (\texttt{scripts/65}).
+Zero-vector force MAE is $2.1021$ / $2.0697$\,eV/\AA{} and dipole MAE is $1.5173$ / $1.5267$\,Debye.}
+\label{tab:genvec}
+\begin{tabular}{lccccc}
+\toprule
+Model & Questions / Ep & Test Force MAE / Cos & Held-out Force MAE / Cos & \vecTok{} Ptr Acc & Held-out Dip.\ MAE \\
+\midrule
+\texttt{generative\_v0} ($2.76$M char GPT-2, Opt.\ A) & $4{,}800\times 16$ & $2.0097$ / $0.2468$ & $2.2552$ / $0.1096$ & --- & $0.4847$ \\
+Qwen2.5-0.5B (\texttt{xattnA}, no ptr sup, $3$ seeds) & $4{,}800\times 5$ & $1.5800$ / $0.5176$ & $1.5678$ / $0.5255$ & --- & $\mathbf{0.2473}$ \\
+\textbf{Qwen2.5-0.5B + Opt.\ C cw + ptr ($3$ seeds)} & $12{,}000\times 7$ & $0.4121$ / $0.9471$ & $\mathbf{0.4291}$ / $\mathbf{0.9414}$ & $\mathbf{100.0\%}$ / $\mathbf{98.7\%}$ & $0.3201$ \\
+Direct v0 \texttt{ylm\_matscibert\_s0} (frozen BERT) & $61{,}619\times 60$ & $\mathbf{0.3261}$ / $\mathbf{0.9708}$ & $0.5366$ / $0.9085$ & $94.0\%$ / $92.0\%$ & $0.6025$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Autoregressive \vecTok{} Causal LM (Table~\ref{tab:genvec}).} Upgrading \textsc{Qwen2.5-0.5B} from unsupervised \texttt{xattnA} to
+channel-wise Option C with \vecTok{} atom-pointer supervision (\texttt{--attn-sup 0.5}) raises \vecTok{} atom accuracy to $100.0\%$ (\texttt{test})
+and $98.67\%$ (\texttt{test\_heldout}), driving force MAE down $3.7\times$ to $0.4121$ / $0.4291$\,eV/\AA{} ($0.9471$ / $0.9414$ cosine)
+and surpassing the $60$-epoch full-dataset frozen-encoder \texttt{ylm\_matscibert\_s0} checkpoint ($0.5366$\,eV/\AA{}, $0.9085$ cosine) on
+unseen held-out question wordings.
 
 \section{Limitations}
-The wording is LLM-generated and only audited by another LLM; the sheet for a human audit is released. Labels are GFN2-xTB forces
-(an interface test, not DFT accuracy) and CCSD polarizabilities for small molecules (up to 7 heavy atoms). Atoms are referred to by
-unique descriptions, so ambiguous atoms are never asked about. The rule parser was developed by us and could be improved; we report
-its accuracy and the exact rounds of development. Program depth beyond two operators, new operators at test time, crystals and
-generation are not studied.
+Labels in \textsc{TensorQA-v0} and \textsc{ChemSemanticQA} come from semi-empirical \textsc{GFN2-xTB} on neutral \textsc{QM9} molecules
+($\mathrm{H,C,N,O,F}$); DFT-accuracy force predictions on heavier elements or periodic crystals require mounting pretrained
+\textsc{MACE} or \textsc{NequIP} backbones (\texttt{src/mace\_backbone.py}, \texttt{src/nequip\_backbone.py}). Unpaired coordinates-as-text runs at
+$0.5$B scale stayed at the zero-vector baseline ($0.0425$\,Eh/bohr), which does not rule out much larger text-only frontier models.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
