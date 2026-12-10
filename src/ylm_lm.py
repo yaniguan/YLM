@@ -294,6 +294,52 @@ def build_lm(cfg: YLMConfig):
     return GPT2LMHeadModel(conf)
 
 
+def _vec_target_diff(vec_all, active, vec_targets, vec_counts=None):
+    """Residuals vec - target at active <vec> positions; refuses any target/slot misalignment.
+
+    vec_targets: dense (B, L, 3), per-row (B, 3) with exactly one <vec> per row, flat (N, 3) in
+    row-major order, or a list of B tensors (k_b, 3) with k_b == number of active <vec> in row b.
+    vec_counts: optional (B,) expected <vec> count per row, checked against `active` (makes flat
+    targets unambiguous).
+    """
+    B = vec_all.shape[0]
+    counts = active.sum(1)
+    tgt = {"device": vec_all.device, "dtype": vec_all.dtype}
+
+    def check_counts(expected, what):
+        bad = [b for b in range(B) if int(expected[b]) != int(counts[b])]
+        if bad:
+            b = bad[0]
+            raise ValueError(f"vec_targets misaligned: row {b} has {int(counts[b])} active <vec> positions but "
+                             f"{what} {int(expected[b])} (rows {bad}); was a <vec> truncated by max_len?")
+
+    if vec_counts is not None:
+        vec_counts = torch.as_tensor(vec_counts).reshape(-1)
+        if vec_counts.numel() != B:
+            raise ValueError(f"vec_counts has {vec_counts.numel()} entries for batch size {B}")
+        check_counts(vec_counts, "vec_counts expects")
+    if isinstance(vec_targets, (list, tuple)):
+        if len(vec_targets) != B:
+            raise ValueError(f"vec_targets list has {len(vec_targets)} rows for batch size {B}")
+        rows = [torch.as_tensor(t).to(**tgt).reshape(-1, 3) for t in vec_targets]
+        check_counts([r.shape[0] for r in rows], "vec_targets provides")
+        return vec_all[active] - torch.cat(rows, dim=0)
+    vt = vec_targets.to(**tgt)
+    if vt.ndim == 3 and vt.shape == vec_all.shape:
+        return (vec_all - vt)[active]
+    if vt.ndim == 2 and vt.shape == (B, 3) and vec_counts is None:
+        if int(counts.sum()) == B and not bool((counts == 1).all()):
+            raise ValueError(f"ambiguous vec_targets: shape {tuple(vt.shape)} fits both one target per row and "
+                             f"flat order, but per-row <vec> counts are {counts.tolist()}; pass a list of "
+                             "per-row tensors or vec_counts")
+        check_counts([1] * B, "per-row (B, 3) vec_targets expect")
+        return (vec_all - vt[:, None, :])[active]
+    if vt.ndim == 2 and vt.shape == (int(counts.sum()), 3):
+        return vec_all[active] - vt
+    raise ValueError(f"vec_targets shape {tuple(vt.shape)} does not match active <vec> positions "
+                     f"(per-row counts {counts.tolist()})")
+
+
 def token_nll(logits, labels):
     """Next-token NLL. logits (B, L, V), labels (B, L) with -100 = ignore -> (B, L-1), 0 where ignored."""
     B, L, V = logits.shape
@@ -367,16 +413,18 @@ class YLMCausalLM(nn.Module):
 
     def forward(self, input_ids, attention_mask, labels=None, geom=None, geom_feats=None,
                 output_hidden: bool = False, vec_targets=None, vec_mask=None,
-                output_routing: bool = False, position_ids=None,
+                output_routing: bool = False, position_ids=None, vec_counts=None,
                 sparse_lm_loss: bool = False) -> dict:
         emb = self.lm.get_input_embeddings()(input_ids)
         is_4d_mask = attention_mask.ndim == 4
+        if is_4d_mask and position_ids is None:
+            raise ValueError("pre-built 4D attention masks require explicit position_ids")
         mask = attention_mask if is_4d_mask else attention_mask.long()
-        mask_2d = (input_ids != getattr(self.lm.config, "pad_token_id", -1)) if is_4d_mask else attention_mask.bool()
         n_prefix = 0
         if self.needs_geometry:
-            if is_4d_mask and self.mode == "prefix":
-                raise ValueError("prefix mode does not support pre-built 4D packed attention masks")
+            if is_4d_mask:
+                # Packed rows hold several samples, but geometry is one structure per row.
+                raise ValueError(f"{self.mode} mode does not support pre-built 4D packed attention masks")
             if geom_feats is None:
                 if geom is None:
                     raise ValueError(f"mode {self.mode} needs geometry")
@@ -394,7 +442,7 @@ class YLMCausalLM(nn.Module):
                 safe[~has, 0] = True               # avoid softmax over nothing; output is zeroed below
                 self._ctx = (x, safe, has)
         if position_ids is None:
-            position_ids = (mask_2d.long().cumsum(-1) - 1).clamp(min=0) if is_4d_mask else (mask.cumsum(-1) - 1).clamp(min=0)
+            position_ids = (mask.cumsum(-1) - 1).clamp(min=0)
         capacity = getattr(self.lm.config, "max_position_embeddings", self.cfg.n_positions)
         if emb.shape[1] > capacity:
             raise ValueError(f"LM context {emb.shape[1]} exceeds capacity {capacity}; reduce max_len/prefix size")
@@ -460,15 +508,7 @@ class YLMCausalLM(nn.Module):
             if vec_targets is not None:
                 if active is None or not bool(active.any()):
                     raise ValueError("vec_targets requires at least one active <vec> position")
-                vt = vec_targets.to(device=vec_all.device, dtype=vec_all.dtype)
-                if vt.ndim == 3 and vt.shape == vec_all.shape:
-                    diff = (vec_all - vt)[active]
-                elif vt.ndim == 2 and vt.shape == (vec_all.shape[0], 3) and bool((active.sum(1) == 1).all()):
-                    diff = (vec_all - vt[:, None, :])[active]
-                elif vt.ndim == 2 and vt.shape == (int(active.sum()), 3):
-                    diff = vec_all[active] - vt
-                else:
-                    raise ValueError("vec_targets shape does not match active <vec> positions")
+                diff = _vec_target_diff(vec_all, active, vec_targets, vec_counts)
                 vec_loss = diff.square().mean()
                 res["vec_loss"] = vec_loss
                 res["loss"] = (res["loss"] if "loss" in res else 0.0) + self.cfg.vec_loss_weight * vec_loss
