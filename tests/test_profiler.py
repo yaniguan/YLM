@@ -34,3 +34,19 @@ def test_profiler_telemetry_buffered_and_bounded(tmp_path):
     assert s["gpu_utilization_samples_total"] == 95
     assert len(s["gpu_utilization_samples"]) <= 10
     assert abs(s["gpu_utilization_mean"] - 47.0) < 1e-9
+
+
+def test_profiler_nvidia_smi_memory_and_util_fields(tmp_path, monkeypatch):
+    monkeypatch.setattr("subprocess.check_output", lambda *a, **kw: "87, 40, 12000, 81920\n")
+    prof = Profiler(tmp_path / "p_smi", device="cpu", trace_steps=0)
+    row = prof._sample_gpu_once("0")
+    assert row["utilization_percent"] == 87.0
+    assert row["mem_util_percent"] == 40.0
+    assert row["mem_used_mb"] == 12000.0
+    assert row["mem_total_mb"] == 81920.0
+    s = prof.close()
+    assert s["gpu_utilization_mean"] == 87.0
+    assert s["mem_utilization_mean"] == 40.0
+    assert s["gpu_mem_used_mb_max"] == 12000.0
+    lines = (tmp_path / "p_smi" / "gpu_utilization.jsonl").read_text().splitlines()
+    assert json.loads(lines[0])["mem_used_mb"] == 12000.0
