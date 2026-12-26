@@ -1,23 +1,34 @@
 """Train and evaluate a compact generative YLMCausalLM (<vec>) checkpoint on official TensorQA-v0.
 
 Mounts the 60-epoch QM9 xTB equivariant Encoder from checkpoints/v0/ylm_minilm_s0.pt into
-YLMCausalLM (mode="xattnA", vec_readout=True, CharTokenizer) and trains the causal decoder +
+YLMCausalLM (mode="xattnA" | "xattnB" | "xattnC", vec_readout=True) and trains the causal decoder +
 IrrepsAdapter + <vec> readout head to autoregressively emit text answers containing <vec>
 together with exact O(3)-equivariant 3D dipole (Debye) and atom-force (eV/A) vectors.
 
+By default, every seed evaluates on the frozen, seed-invariant item IDs in
+`checkpoints/generative_v0/eval_ids.json` (issue #142). Pass `--legacy-seed-eval-split` only when
+reproducing legacy per-seed evaluation subsets.
+
 Outputs:
-  checkpoints/generative_v0/{model.pt, config.json, results.json, README.md}
+  <out_dir>/{model.pt, config.json, results.json}
 """
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
+import glob as glob_mod
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import pickle
+import platform
 import random
+import socket
 import sys
+from typing import Mapping, Sequence
+import warnings
 
 import numpy as np
 import torch
@@ -26,17 +37,23 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import src  # noqa: E402, F401
 from e3nn import o3  # noqa: E402
 from src.baselines import zero_vector_metrics  # noqa: E402
+from src.profiling import Profiler  # noqa: E402
+from src.provenance import file_sha256  # noqa: E402
 from src.tasks.common import (  # noqa: E402
     Example,
     Seg,
     collate,
     decode_with_vectors,
+    load_run,
     model_inputs,
     save_run_model,
 )
-from src.tasks.tokenizer import CharTokenizer, VEC_TOKEN, get_tokenizer  # noqa: E402
+from src.tasks.tokenizer import VEC_TOKEN, get_tokenizer  # noqa: E402
 from src.toolkit.ingest import AU_DIPOLE_TO_DEBYE, AU_FORCE_TO_EV_ANG  # noqa: E402
 from src.ylm_lm import YLMCausalLM, YLMConfig  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_EVAL_IDS_PATH = REPO_ROOT / "checkpoints/generative_v0/eval_ids.json"
 
 
 def split_zero_vector_summary(eval_examples: list[Example]) -> dict[str, dict]:
@@ -48,10 +65,43 @@ def split_zero_vector_summary(eval_examples: list[Example]) -> dict[str, dict]:
     }
 
 
+def _question_to_example(labels, q: dict, gid: int) -> Example | None:
+    lab = labels[int(q["mol"])]
+    geom = {
+        "Z": np.asarray(lab["numbers"], dtype=np.int64),
+        "pos": np.asarray(lab["pos"], dtype=np.float64),
+    }
+    if q["task"] == "dipole":
+        atom = -1
+        vec_phys = np.asarray(lab["dipole"], dtype=np.float64) * AU_DIPOLE_TO_DEBYE
+        if not np.isfinite(vec_phys).all() or np.linalg.norm(vec_phys) < 0.05:
+            return None
+        ans = f" -> dipole {VEC_TOKEN} Debye"
+    else:
+        atom = int(q["atom"])
+        vec_phys = np.asarray(lab["forces"][atom], dtype=np.float64) * AU_FORCE_TO_EV_ANG
+        if not np.isfinite(vec_phys).all() or np.linalg.norm(vec_phys) < 0.05:
+            return None
+        sym = {1: "H", 6: "C", 7: "N", 8: "O", 9: "F"}.get(int(lab["numbers"][atom]), "X")
+        ans = f" -> force ({sym}) {VEC_TOKEN} eV/A"
+
+    return Example(
+        segs=[Seg(q["question"]), Seg(ans, "answer")],
+        geom=geom,
+        meta={
+            "qid": int(gid),
+            "vec_targets": [vec_phys.tolist()],
+            "task": q["task"],
+            "atom": atom,
+            "question": q["question"],
+        },
+    )
+
+
 def make_examples(labels, questions, split: str, limit: int, seed: int = 0) -> list[Example]:
     rng = random.Random(seed)
-    dip_qs = [q for q in questions if q["split"] == split and q["task"] == "dipole"]
-    frc_qs = [q for q in questions if q["split"] == split and q["task"] == "force"]
+    dip_qs = [(gid, q) for gid, q in enumerate(questions) if q["split"] == split and q["task"] == "dipole"]
+    frc_qs = [(gid, q) for gid, q in enumerate(questions) if q["split"] == split and q["task"] == "force"]
     rng.shuffle(dip_qs)
     rng.shuffle(frc_qs)
     half = limit // 2
@@ -59,34 +109,173 @@ def make_examples(labels, questions, split: str, limit: int, seed: int = 0) -> l
     rng.shuffle(selected)
 
     examples = []
-    for q in selected:
-        lab = labels[int(q["mol"])]
-        geom = {
-            "Z": np.asarray(lab["numbers"], dtype=np.int64),
-            "pos": np.asarray(lab["pos"], dtype=np.float64),
-        }
-        if q["task"] == "dipole":
-            atom = -1
-            vec_phys = np.asarray(lab["dipole"], dtype=np.float64) * AU_DIPOLE_TO_DEBYE
-            if not np.isfinite(vec_phys).all() or np.linalg.norm(vec_phys) < 0.05:
-                continue
-            ans = f" -> dipole {VEC_TOKEN} Debye"
-        else:
-            atom = int(q["atom"])
-            vec_phys = np.asarray(lab["forces"][atom], dtype=np.float64) * AU_FORCE_TO_EV_ANG
-            if not np.isfinite(vec_phys).all() or np.linalg.norm(vec_phys) < 0.05:
-                continue
-            sym = {1: "H", 6: "C", 7: "N", 8: "O", 9: "F"}.get(int(lab["numbers"][atom]), "X")
-            ans = f" -> force ({sym}) {VEC_TOKEN} eV/A"
-
-        examples.append(
-            Example(
-                segs=[Seg(q["question"]), Seg(ans, "answer")],
-                geom=geom,
-                meta={"vec_targets": [vec_phys.tolist()], "task": q["task"], "atom": atom, "question": q["question"]},
-            )
-        )
+    for gid, q in selected:
+        ex = _question_to_example(labels, q, gid)
+        if ex is not None:
+            examples.append(ex)
     return examples
+
+
+def make_examples_from_ids(labels, questions, ids: Sequence[int]) -> list[Example]:
+    """Construct evaluation examples in the exact order of global question indices `ids`."""
+    examples = []
+    for gid in ids:
+        idx = int(gid)
+        if idx < 0 or idx >= len(questions):
+            raise ValueError(f"Question index {idx} out of range for questions of length {len(questions)}")
+        ex = _question_to_example(labels, questions[idx], idx)
+        if ex is None:
+            raise ValueError(f"Fixed eval question id {idx} was filtered out by target-norm/finite check")
+        examples.append(ex)
+    return examples
+
+
+def eval_ids_sha256(splits: Mapping[str, Sequence[int]]) -> str:
+    canonical = {k: [int(i) for i in v] for k, v in splits.items()}
+    raw = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def load_fixed_eval_ids(path: Path, questions_path: str) -> tuple[dict[str, list[int]], str]:
+    """Load and verify a frozen eval_ids.json file against the questions file SHA-256."""
+    if not path.exists():
+        raise SystemExit(f"Eval IDs file not found: {path}")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("id_space") != "global":
+        raise SystemExit(f"Unsupported eval_ids id_space={payload.get('id_space')!r} in {path}; expected 'global'")
+    splits = payload.get("splits")
+    if not isinstance(splits, dict) or "test" not in splits or "test_heldout" not in splits:
+        raise SystemExit(f"eval_ids.json at {path} must contain splits.test and splits.test_heldout")
+
+    expected_q_sha = payload.get("questions_sha256")
+    actual_q_sha = file_sha256(questions_path)
+    if expected_q_sha and actual_q_sha != expected_q_sha:
+        raise SystemExit(
+            f"questions_sha256 mismatch for {questions_path}: expected {expected_q_sha}, got {actual_q_sha}"
+        )
+
+    norm_splits = {
+        "test": [int(i) for i in splits["test"]],
+        "test_heldout": [int(i) for i in splits["test_heldout"]],
+    }
+    computed_sha = eval_ids_sha256(norm_splits)
+    expected_ids_sha = payload.get("ids_sha256")
+    if expected_ids_sha and computed_sha != expected_ids_sha:
+        raise SystemExit(
+            f"ids_sha256 mismatch in {path}: expected {expected_ids_sha}, computed {computed_sha}"
+        )
+    return norm_splits, computed_sha
+
+
+def build_eval_sets(
+    labels,
+    qs,
+    *,
+    seed: int,
+    test_size: int,
+    questions_path: str,
+    eval_ids_path: str | Path | None = None,
+    legacy: bool = False,
+) -> tuple[list[Example], list[Example], dict]:
+    """Build (test_ex, held_ex, eval_meta) using fixed eval IDs by default or legacy seed offsets."""
+    if legacy:
+        test_ex = make_examples(labels, qs, "test", test_size, seed=seed + 2)
+        held_ex = make_examples(labels, qs, "test_heldout", test_size, seed=seed + 3)
+        used_splits = {
+            "test": [int(ex.meta["qid"]) for ex in test_ex],
+            "test_heldout": [int(ex.meta["qid"]) for ex in held_ex],
+        }
+        meta = {
+            "eval_split_mode": "legacy_seed_offset",
+            "eval_ids_path": None,
+            "eval_ids_sha256": eval_ids_sha256(used_splits),
+            "n_eval": {"test": len(test_ex), "test_heldout": len(held_ex)},
+        }
+        return test_ex, held_ex, meta
+
+    explicit = eval_ids_path is not None and str(eval_ids_path) != ""
+    target_path = Path(eval_ids_path) if explicit else DEFAULT_EVAL_IDS_PATH
+    if not target_path.exists():
+        if explicit:
+            raise SystemExit(f"Explicit --eval-ids-path does not exist: {target_path}")
+        warnings.warn(
+            f"Default eval_ids.json not found at {target_path}; falling back to legacy seed-offset eval splits.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return build_eval_sets(
+            labels, qs, seed=seed, test_size=test_size, questions_path=questions_path, eval_ids_path=None, legacy=True
+        )
+
+    splits, ids_sha = load_fixed_eval_ids(target_path, questions_path)
+    test_ex = make_examples_from_ids(labels, qs, splits["test"])
+    held_ex = make_examples_from_ids(labels, qs, splits["test_heldout"])
+    meta = {
+        "eval_split_mode": "fixed_ids",
+        "eval_ids_path": str(target_path).replace("\\", "/"),
+        "eval_ids_sha256": ids_sha,
+        "n_eval": {"test": len(test_ex), "test_heldout": len(held_ex)},
+    }
+    return test_ex, held_ex, meta
+
+
+def validate_matched_budget_comparison(
+    runs_by_arm: Mapping[str, Sequence[Mapping]],
+    keys: Sequence[str] = ("train_size", "epochs", "batch_size", "lr"),
+) -> dict:
+    """Validate that compared generative arms share identical training budgets, seed sets, and fixed eval IDs."""
+    if not runs_by_arm:
+        raise ValueError("No arms provided for matched-budget validation")
+
+    ref_budget: dict[str, object] = {}
+    ref_eval_sha: str | None = None
+    ref_seeds: list[int] | None = None
+    arm_names = list(runs_by_arm.keys())
+
+    for arm, runs in runs_by_arm.items():
+        if not runs:
+            raise ValueError(f"Arm {arm!r} has no runs")
+        seeds = sorted(int(r["seed"]) for r in runs if "seed" in r)
+        if len(seeds) != len(runs):
+            raise ValueError(f"Arm {arm!r} has runs missing 'seed'")
+        if ref_seeds is None:
+            ref_seeds = seeds
+        elif seeds != ref_seeds:
+            raise ValueError(f"Seed set mismatch for arm {arm!r}: {seeds} != reference {ref_seeds}")
+
+        for run in runs:
+            seed = run["seed"]
+            mode = run.get("eval_split_mode")
+            sha = run.get("eval_ids_sha256")
+            if mode != "fixed_ids" or not sha:
+                raise ValueError(
+                    f"Arm {arm!r} seed {seed} did not use fixed_ids evaluation (eval_split_mode={mode!r}, "
+                    f"eval_ids_sha256={sha!r}); re-run with --eval-only on checkpoints/generative_v0/eval_ids.json"
+                )
+            if ref_eval_sha is None:
+                ref_eval_sha = str(sha)
+            elif str(sha) != ref_eval_sha:
+                raise ValueError(
+                    f"eval_ids_sha256 mismatch for arm {arm!r} seed {seed}: {sha} != reference {ref_eval_sha}"
+                )
+            for k in keys:
+                if k not in run or run[k] is None:
+                    raise ValueError(f"Arm {arm!r} seed {seed} is missing required budget key {k!r}")
+                val = run[k]
+                if k not in ref_budget:
+                    ref_budget[k] = val
+                elif val != ref_budget[k]:
+                    raise ValueError(
+                        f"Budget mismatch on {k!r} for arm {arm!r} seed {seed}: {val!r} != reference {ref_budget[k]!r}"
+                    )
+
+    return {
+        "matched": True,
+        "arms": arm_names,
+        "seeds": ref_seeds,
+        "eval_ids_sha256": ref_eval_sha,
+        **ref_budget,
+    }
 
 
 @torch.no_grad()
@@ -176,10 +365,27 @@ def evaluate_generative(model: YLMCausalLM, tok, eval_examples: list[Example], d
     }
 
 
-def update_zero_vector_artifacts(labels: list[dict], qs: list[dict], out_dir: Path, test_size: int = 200, seed: int = 0) -> None:
+def update_zero_vector_artifacts(
+    labels: list[dict],
+    qs: list[dict],
+    out_dir: Path,
+    test_size: int = 200,
+    seed: int = 0,
+    *,
+    questions_path: str = "",
+    eval_ids_path: str | Path | None = None,
+    legacy: bool = False,
+) -> None:
     """Recompute and write exact zero-vector baseline metrics into `results.json` and `same_split_comparison.json`."""
-    test_ex = make_examples(labels, qs, "test", test_size, seed=seed + 2)
-    held_ex = make_examples(labels, qs, "test_heldout", test_size, seed=seed + 3)
+    test_ex, held_ex, _meta = build_eval_sets(
+        labels,
+        qs,
+        seed=seed,
+        test_size=test_size,
+        questions_path=questions_path,
+        eval_ids_path=eval_ids_path,
+        legacy=legacy,
+    )
     zv_by_split = {
         "test": split_zero_vector_summary(test_ex),
         "test_heldout": split_zero_vector_summary(held_ex),
@@ -209,10 +415,10 @@ def update_zero_vector_artifacts(labels: list[dict], qs: list[dict], out_dir: Pa
         res_path.write_text(json.dumps(res_data, indent=2) + "\n", encoding="utf-8")
 
     comp_path = out_dir / "same_split_comparison.json"
-    eval_ids_path = out_dir / "eval_ids.json"
-    if comp_path.exists() and eval_ids_path.exists():
+    eval_ids_file = out_dir / "eval_ids.json"
+    if comp_path.exists() and eval_ids_file.exists():
         comp_data = json.loads(comp_path.read_text(encoding="utf-8"))
-        eval_ids = json.loads(eval_ids_path.read_text(encoding="utf-8"))["splits"]
+        eval_ids = json.loads(eval_ids_file.read_text(encoding="utf-8"))["splits"]
         zv_model_entry: dict = {
             "baseline": "always predict [0, 0, 0]",
             "eval_rotations_1": {},
@@ -282,10 +488,33 @@ def update_zero_vector_artifacts(labels: list[dict], qs: list[dict], out_dir: Pa
         comp_path.write_text(json.dumps(comp_data, indent=2) + "\n", encoding="utf-8")
 
 
-def main():
+def _device_name(device: str) -> str:
+    if device.startswith("cuda") and torch.cuda.is_available():
+        return torch.cuda.get_device_name(0)
+    cpu_model = platform.processor() or "cpu"
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.lower().startswith("model name"):
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    return f"{cpu_model} ({socket.gethostname()})"
+
+
+def _guard_pinned_results_dir(out_dir: Path) -> None:
+    norm = str(out_dir.resolve()).replace("\\", "/")
+    if "/results/generative_qwen05b_" in norm:
+        raise SystemExit(
+            f"Refusing to overwrite pinned results directory in --eval-only mode: {out_dir}. "
+            "Pass a new --out-dir such as results/generative_fixed_eval/<arm>/s<seed>."
+        )
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--labels", required=True)
-    ap.add_argument("--questions", required=True)
+    ap.add_argument("--labels")
+    ap.add_argument("--questions")
     ap.add_argument("--v0-ckpt", default="checkpoints/v0/ylm_matscibert_s0.pt")
     ap.add_argument("--out-dir", default="checkpoints/generative_v0")
     ap.add_argument("--lm", default="tiny", help="'tiny' (offline CharTokenizer) or 'hf:<model_id>' (e.g. hf:Qwen/Qwen2.5-0.5B)")
@@ -304,12 +533,58 @@ def main():
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=0)
+    eval_grp = ap.add_mutually_exclusive_group()
+    eval_grp.add_argument(
+        "--eval-ids-path",
+        default=None,
+        help="Path to frozen eval_ids.json (defaults to checkpoints/generative_v0/eval_ids.json when present)",
+    )
+    eval_grp.add_argument(
+        "--legacy-seed-eval-split",
+        action="store_true",
+        help="Use legacy seed+2/seed+3 per-seed eval subsets instead of frozen eval_ids.json",
+    )
+    ap.add_argument(
+        "--eval-only",
+        action="store_true",
+        help="Evaluate an existing checkpoint directory (--ckpt-path) on the eval sets without retraining",
+    )
+    ap.add_argument("--ckpt-path", default="", help="Checkpoint directory containing model.pt and config.json (for --eval-only)")
+    ap.add_argument(
+        "--validate-comparison",
+        nargs="+",
+        metavar="ARM=GLOB",
+        help="Validate matched training budget and fixed eval_ids_sha256 across ARM=GLOB result files",
+    )
+    ap.add_argument("--profile-dir", default="", help="Optional profiling directory (or 'on' for <out-dir>/profile)")
+    ap.add_argument("--profile-trace-steps", type=int, default=20)
     ap.add_argument(
         "--update-zero-baseline",
         action="store_true",
         help="Recompute zero-vector baseline metrics on the exact test/test_heldout subsets without retraining",
     )
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+
+    if args.validate_comparison:
+        runs_by_arm: dict[str, list[dict]] = {}
+        for spec in args.validate_comparison:
+            if "=" not in spec:
+                raise SystemExit(f"Expected ARM=GLOB for --validate-comparison, got {spec!r}")
+            arm, pattern = spec.split("=", 1)
+            paths = sorted(glob_mod.glob(pattern))
+            if not paths:
+                raise SystemExit(f"No files matched pattern {pattern!r} for arm {arm!r}")
+            runs_by_arm[arm] = [json.loads(Path(p).read_text(encoding="utf-8")) for p in paths]
+        try:
+            report = validate_matched_budget_comparison(runs_by_arm)
+        except ValueError as exc:
+            print(f"VALIDATION FAILED: {exc}", file=sys.stderr)
+            raise SystemExit(1) from exc
+        print(json.dumps(report, indent=2), flush=True)
+        return report
+
+    if not args.labels or not args.questions:
+        ap.error("--labels and --questions are required unless using --validate-comparison")
 
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -318,16 +593,82 @@ def main():
     labels = pickle.load(open(args.labels, "rb"))
     qs = json.load(open(args.questions, encoding="utf-8"))
     if args.update_zero_baseline:
-        update_zero_vector_artifacts(labels, qs, Path(args.out_dir), test_size=args.test_size, seed=args.seed)
+        update_zero_vector_artifacts(
+            labels,
+            qs,
+            Path(args.out_dir),
+            test_size=args.test_size,
+            seed=args.seed,
+            questions_path=args.questions,
+            eval_ids_path=args.eval_ids_path,
+            legacy=args.legacy_seed_eval_split,
+        )
         print(f"Updated zero-vector baseline metrics in {args.out_dir}", flush=True)
         return
 
-    train_ex = make_examples(labels, qs, "train", args.train_size, seed=args.seed)
-    val_ex = make_examples(labels, qs, "val", args.val_size, seed=args.seed + 1)
-    test_ex = make_examples(labels, qs, "test", args.test_size, seed=args.seed + 2)
-    print(f"Generative dataset: train={len(train_ex)} val={len(val_ex)} test={len(test_ex)}", flush=True)
+    test_ex, held_ex, eval_meta = build_eval_sets(
+        labels,
+        qs,
+        seed=args.seed,
+        test_size=args.test_size,
+        questions_path=args.questions,
+        eval_ids_path=args.eval_ids_path,
+        legacy=args.legacy_seed_eval_split,
+    )
 
     device = args.device
+    if args.eval_only:
+        if not args.ckpt_path:
+            ap.error("--ckpt-path is required with --eval-only")
+        ckpt_dir = Path(args.ckpt_path)
+        if not (ckpt_dir / "model.pt").exists() or not (ckpt_dir / "config.json").exists():
+            raise SystemExit(f"--ckpt-path must contain model.pt and config.json: {ckpt_dir}")
+        out_dir = Path(args.out_dir)
+        _guard_pinned_results_dir(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        model, tok, cfg_data = load_run(str(ckpt_dir), device=device)
+        cfg_args = cfg_data.get("args", {})
+        lm_name = str(cfg_args.get("lm", cfg_data.get("model_cfg", {}).get("lm", args.lm)))
+        max_new_tokens = 14 if lm_name.startswith("hf:") else 30
+        test_m = evaluate_generative(model, tok, test_ex, device=device, max_new=max_new_tokens)
+        held_m = evaluate_generative(model, tok, held_ex, device=device, max_new=max_new_tokens)
+        ckpt_sha = hashlib.sha256((ckpt_dir / "model.pt").read_bytes()).hexdigest()
+        has_budget = ("train_size" in cfg_args) and ("epochs" in cfg_args)
+        results = {
+            "status": "MEASURED",
+            "eval_only": True,
+            "source_checkpoint": str(ckpt_dir).replace("\\", "/"),
+            "checkpoint_sha256": ckpt_sha,
+            "budget_source": "config" if has_budget else "cli",
+            "lm": lm_name,
+            "mode": cfg_args.get("mode", cfg_data.get("model_cfg", {}).get("mode", args.mode)),
+            "c_tp_mode": cfg_args.get("c_tp_mode", cfg_data.get("model_cfg", {}).get("c_tp_mode", args.c_tp_mode)),
+            "attn_sup": float(cfg_args.get("attn_sup", args.attn_sup)),
+            "vec_loss_weight": float(cfg_args.get("vec_loss_weight", args.vec_loss_weight)),
+            "freeze_lm_below": int(cfg_args.get("freeze_lm_below", args.freeze_lm_below)),
+            "seed": int(cfg_args.get("seed", args.seed)),
+            "train_size": int(cfg_args.get("train_size", args.train_size)),
+            "epochs": int(cfg_args.get("epochs", args.epochs)),
+            "batch_size": int(cfg_args.get("batch_size", args.batch_size)),
+            "lr": float(cfg_args.get("lr", args.lr)),
+            "device": device,
+            "device_name": _device_name(device),
+            **eval_meta,
+            "test": test_m,
+            "test_heldout": held_m,
+        }
+        (out_dir / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+        print("Saved eval-only generative <vec> evaluation:", json.dumps(results, indent=2), flush=True)
+        return results
+
+    train_ex = make_examples(labels, qs, "train", args.train_size, seed=args.seed)
+    val_ex = make_examples(labels, qs, "val", args.val_size, seed=args.seed + 1)
+    print(
+        f"Generative dataset: train={len(train_ex)} val={len(val_ex)} test={len(test_ex)} "
+        f"heldout={len(held_ex)} eval_mode={eval_meta['eval_split_mode']}",
+        flush=True,
+    )
+
     tok = get_tokenizer(args.lm, with_vec_token=True)
     if args.lm.startswith("hf:"):
         default_adapters = [max(12, args.freeze_lm_below), 23] if "0.5B" in args.lm else None
@@ -397,7 +738,8 @@ def main():
         )
         x_chunks = []
         for s in range(0, len(train_ex), 128):
-            sub_g = {k: v[s:s + 128] for k, v in all_geom.items()}
+            e = min(s + 128, len(train_ex))
+            sub_g = {k: v[s:e] for k, v in all_geom.items()}
             x_chunks.append(model.encode_geometry(sub_g)[0])
         train_x = torch.cat(x_chunks, dim=0)
         train_amask = all_geom["atom_mask"][:len(train_ex)]
@@ -420,66 +762,90 @@ def main():
     total_steps = args.epochs * math.ceil(len(train_ex) / args.batch_size)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, total_steps), eta_min=1e-5)
 
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    prof: Profiler | None = None
+    if args.profile_dir:
+        pdir = (out_dir / "profile") if args.profile_dir == "on" else Path(args.profile_dir)
+        prof = Profiler(pdir, device=device, trace_steps=args.profile_trace_steps)
+
+    def _phase(name: str):
+        return prof.phase(name) if prof is not None else nullcontext()
+
     use_bf16 = bool(args.bf16) or (device.startswith("cuda") and torch.cuda.is_bf16_supported())
     max_new_tokens = 14 if args.lm.startswith("hf:") else 30
     best_score = -1e9
     best_sd = None
-    for ep in range(args.epochs):
-        model.train()
-        order = list(range(len(train_ex)))
-        random.shuffle(order)
-        losses = []
-        for s in range(0, len(order), args.batch_size):
-            batch_idx = order[s:s + args.batch_size]
-            batch_ex = [train_ex[i] for i in batch_idx]
-            b = collate(batch_ex, tok, max_len=192, loss_kinds={"answer"}, need_geom=False, device=device)
-            eos_pos = (b["input_ids"] == tok.eos_id) & (b["attention_mask"] == 1)
-            eos_pos[:, 0] = False
-            b["labels"][eos_pos] = tok.eos_id
-            vt = torch.tensor([ex.meta["vec_targets"][0] for ex in batch_ex], dtype=torch.float32, device=device)
-            atom_t = torch.tensor([int(ex.meta.get("atom", -1)) for ex in batch_ex], dtype=torch.long, device=device)
-            idx_t = torch.tensor(batch_idx, dtype=torch.long, device=device)
-            max_n = int(train_amask[idx_t].sum(dim=1).max().item())
-            gf = (train_x[idx_t, :max_n], train_amask[idx_t, :max_n])
-            mi = model_inputs(b)
-            mi.pop("geom", None)
-            with torch.autocast(device_type="cuda" if device.startswith("cuda") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
-                out = model(**mi, geom_feats=gf, vec_targets=vt, output_routing=(args.attn_sup > 0.0), sparse_lm_loss=True)
-                loss = out["loss"]
-                if args.attn_sup > 0.0 and "atom_attention" in out and "vec_mask" in out:
-                    attn_vec = out["atom_attention"][out["vec_mask"]].float()
-                    is_frc = (atom_t >= 0) & (atom_t < attn_vec.shape[-1])
-                    if bool(is_frc.any()):
-                        p_tgt = attn_vec[is_frc].gather(1, atom_t[is_frc].unsqueeze(1)).squeeze(1)
-                        ptr_loss = -torch.log(p_tgt.clamp(min=1e-8)).mean()
-                        loss = loss + args.attn_sup * ptr_loss
-            opt.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(trainable, 2.0)
-            opt.step()
-            sched.step()
-            losses.append(float(loss.item()))
+    try:
+        for ep in range(args.epochs):
+            model.train()
+            if prof is not None:
+                prof.epoch_start()
+            order = list(range(len(train_ex)))
+            random.shuffle(order)
+            losses = []
+            for s in range(0, len(order), args.batch_size):
+                with _phase("data"):
+                    batch_idx = order[s:s + args.batch_size]
+                    batch_ex = [train_ex[i] for i in batch_idx]
+                    b = collate(batch_ex, tok, max_len=192, loss_kinds={"answer"}, need_geom=False, device=device)
+                    eos_pos = (b["input_ids"] == tok.eos_id) & (b["attention_mask"] == 1)
+                    eos_pos[:, 0] = False
+                    b["labels"][eos_pos] = tok.eos_id
+                    vt = torch.tensor([ex.meta["vec_targets"][0] for ex in batch_ex], dtype=torch.float32, device=device)
+                    atom_t = torch.tensor([int(ex.meta.get("atom", -1)) for ex in batch_ex], dtype=torch.long, device=device)
+                    idx_t = torch.tensor(batch_idx, dtype=torch.long, device=device)
+                    max_n = int(train_amask[idx_t].sum(dim=1).max().item())
+                    gf = (train_x[idx_t, :max_n], train_amask[idx_t, :max_n])
+                    mi = model_inputs(b)
+                    mi.pop("geom", None)
 
-        val_m = evaluate_generative(model, tok, val_ex[:80], device=device, max_new=max_new_tokens)
-        score = val_m["vec_emission_rate"] + val_m["dipole"]["cosine"] + val_m["force"]["cosine"]
-        print(
-            f"epoch {ep:02d} | loss={np.mean(losses):.4f} | val vec_rate={val_m['vec_emission_rate']:.3f} "
-            f"dip_cos={val_m['dipole']['cosine']:.3f} frc_cos={val_m['force']['cosine']:.3f} "
-            f"atom_acc={val_m['force']['atom_acc']}",
-            flush=True,
-        )
-        if score > best_score:
-            best_score = score
-            best_sd = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                with _phase("forward"):
+                    with torch.autocast(device_type="cuda" if device.startswith("cuda") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
+                        out = model(**mi, geom_feats=gf, vec_targets=vt, output_routing=(args.attn_sup > 0.0), sparse_lm_loss=True)
+                        loss = out["loss"]
+                        if args.attn_sup > 0.0 and "atom_attention" in out and "vec_mask" in out:
+                            attn_vec = out["atom_attention"][out["vec_mask"]].float()
+                            is_frc = (atom_t >= 0) & (atom_t < attn_vec.shape[-1])
+                            if bool(is_frc.any()):
+                                p_tgt = attn_vec[is_frc].gather(1, atom_t[is_frc].unsqueeze(1)).squeeze(1)
+                                ptr_loss = -torch.log(p_tgt.clamp(min=1e-8)).mean()
+                                loss = loss + args.attn_sup * ptr_loss
+
+                with _phase("backward"):
+                    opt.zero_grad()
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(trainable, 2.0)
+
+                with _phase("optimizer"):
+                    opt.step()
+                    sched.step()
+
+                if prof is not None:
+                    n_tok = int(b["attention_mask"].sum().item())
+                    prof.step_done(tokens=n_tok, samples=len(batch_ex))
+                losses.append(float(loss.item()))
+
+            val_m = evaluate_generative(model, tok, val_ex[:80], device=device, max_new=max_new_tokens)
+            score = val_m["vec_emission_rate"] + val_m["dipole"]["cosine"] + val_m["force"]["cosine"]
+            print(
+                f"epoch {ep:02d} | loss={np.mean(losses):.4f} | val vec_rate={val_m['vec_emission_rate']:.3f} "
+                f"dip_cos={val_m['dipole']['cosine']:.3f} frc_cos={val_m['force']['cosine']:.3f} "
+                f"atom_acc={val_m['force']['atom_acc']}",
+                flush=True,
+            )
+            if score > best_score:
+                best_score = score
+                best_sd = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    finally:
+        if prof is not None:
+            prof.close()
 
     assert best_sd is not None
     model.load_state_dict({k: v.to(device) for k, v in best_sd.items()})
     test_m = evaluate_generative(model, tok, test_ex, device=device, max_new=max_new_tokens)
-    held_ex = make_examples(labels, qs, "test_heldout", args.test_size, seed=args.seed + 3)
     held_m = evaluate_generative(model, tok, held_ex, device=device, max_new=max_new_tokens)
 
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     trained_elements = sorted({int(z) for ex in train_ex for z in ex.geom["Z"].tolist() if int(z) > 0})
     ckpt_target = Path(args.scratch_ckpt_dir) if args.scratch_ckpt_dir else out_dir
     save_run_model(
@@ -498,27 +864,16 @@ def main():
                 "seed": args.seed,
                 "epochs": args.epochs,
                 "train_size": len(train_ex),
+                "requested_train_size": int(args.train_size),
+                "val_size": len(val_ex),
+                "batch_size": int(args.batch_size),
+                "lr": float(args.lr),
             },
             "units": {"dipole": "Debye", "force": "eV/A"},
             "trained_elements": trained_elements,
         },
     )
-    import hashlib
-    import platform
-    import socket
     ckpt_sha = hashlib.sha256((ckpt_target / "model.pt").read_bytes()).hexdigest()
-    if device.startswith("cuda") and torch.cuda.is_available():
-        dev_name = torch.cuda.get_device_name(0)
-    else:
-        cpu_model = platform.processor() or "cpu"
-        try:
-            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
-                if line.lower().startswith("model name"):
-                    cpu_model = line.split(":", 1)[1].strip()
-                    break
-        except OSError:
-            pass
-        dev_name = f"{cpu_model} ({socket.gethostname()})"
     results = {
         "status": "MEASURED",
         "lm": args.lm,
@@ -527,18 +882,27 @@ def main():
         "attn_sup": float(args.attn_sup),
         "vec_loss_weight": float(args.vec_loss_weight),
         "freeze_lm_below": int(args.freeze_lm_below),
+        "seed": int(args.seed),
+        "train_size": len(train_ex),
+        "requested_train_size": int(args.train_size),
+        "epochs": int(args.epochs),
+        "batch_size": int(args.batch_size),
+        "lr": float(args.lr),
+        "total_steps": int(total_steps),
         "trainable_params": int(sum(p.numel() for p in trainable)),
         "device": device,
-        "device_name": dev_name,
+        "device_name": _device_name(device),
         "checkpoint": str(ckpt_target).replace("\\", "/"),
         "checkpoint_sha256": ckpt_sha,
         "param_counts": model.param_counts(),
         "adapter_gates": model.gates(),
+        **eval_meta,
         "test": test_m,
         "test_heldout": held_m,
     }
     (out_dir / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print("Saved generative <vec> checkpoint & evaluation:", json.dumps(results, indent=2), flush=True)
+    return results
 
 
 if __name__ == "__main__":

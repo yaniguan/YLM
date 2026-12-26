@@ -10,6 +10,20 @@ import time
 import torch
 
 
+def _parse_nvidia_smi_row(output: str) -> dict[str, float]:
+    """Parse one CSV row from nvidia-smi utilization/memory query."""
+    line = output.strip().splitlines()[0]
+    parts = [p.strip() for p in line.split(",")]
+    row: dict[str, float] = {"utilization_percent": float(parts[0])}
+    if len(parts) >= 2:
+        row["mem_util_percent"] = float(parts[1])
+    if len(parts) >= 3:
+        row["mem_used_mb"] = float(parts[2])
+    if len(parts) >= 4:
+        row["mem_total_mb"] = float(parts[3])
+    return row
+
+
 class Profiler:
     def __init__(self, directory, device='cpu', trace_steps=20, sync_steps=200, smi_timeout=10.0,
                  sample_interval=5.0, flush_interval=60.0, max_summary_samples=1000):
@@ -30,6 +44,8 @@ class Profiler:
         self.wall_samples = 0
         self._last_step_t = None
         self.utilization = []
+        self.mem_utilization = []
+        self.mem_used_mb = []
         # Telemetry is buffered and flushed in batches: one append per flush_interval instead of one
         # open/append per sample, which keeps small-write traffic off network filesystems (Drive FUSE).
         self.sample_interval = float(sample_interval)
@@ -101,6 +117,27 @@ class Profiler:
             sort_by='self_cpu_time_total', row_limit=50))
         self.trace = None
 
+    def _sample_gpu_once(self, physical: str) -> dict[str, float]:
+        output = subprocess.check_output(
+            [
+                'nvidia-smi', '-i', physical,
+                '--query-gpu=utilization.gpu,utilization.memory,memory.used,memory.total',
+                '--format=csv,noheader,nounits',
+            ],
+            timeout=self.smi_timeout,
+            text=True,
+        )
+        parsed = _parse_nvidia_smi_row(output)
+        self.utilization.append(parsed["utilization_percent"])
+        if "mem_util_percent" in parsed:
+            self.mem_utilization.append(parsed["mem_util_percent"])
+        if "mem_used_mb" in parsed:
+            self.mem_used_mb.append(parsed["mem_used_mb"])
+        row = {"elapsed_seconds": time.perf_counter() - self.started, **parsed}
+        with self._pending_lock:
+            self._pending.append(row)
+        return row
+
     def _sample_gpu(self):
         # Index follows CUDA_VISIBLE_DEVICES when it is a physical index or GPU UUID.
         visible = os.environ.get('CUDA_VISIBLE_DEVICES', '').split(',')
@@ -108,14 +145,7 @@ class Profiler:
         physical = visible[logical] if len(visible) > logical and visible[logical] else str(logical)
         while not self.stop.is_set():
             try:
-                output = subprocess.check_output(['nvidia-smi', '-i', physical,
-                    '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'],
-                    timeout=self.smi_timeout, text=True)
-                value = float(output.strip().splitlines()[0])
-                self.utilization.append(value)
-                with self._pending_lock:
-                    self._pending.append({"elapsed_seconds": time.perf_counter() - self.started,
-                                          "utilization_percent": value})
+                self._sample_gpu_once(physical)
                 if time.perf_counter() - self._last_flush >= self.flush_interval:
                     self.flush_telemetry()
             except Exception as exc:
@@ -161,6 +191,7 @@ class Profiler:
             except ImportError:
                 rss = None
         synced = max(self.synced_steps, 1)
+        is_cuda = self.device.type == 'cuda'
         summary = {'wall_seconds': elapsed, 'tokens': self.tokens, 'samples': self.samples,
                    'steps': self.steps, 'tokens_per_second': self.tokens / max(elapsed, 1e-9),
                    'samples_per_second': self.wall_samples / max(self.train_wall, 1e-9),
@@ -174,8 +205,11 @@ class Profiler:
                    'phase_seconds': self.phases,
                    'phase_seconds_per_step': {k: v / synced for k, v in self.phases.items()},
                    'cpu_rss_bytes': rss,
-                   'cuda_peak_bytes': torch.cuda.max_memory_allocated(self.device) if self.device.type == 'cuda' else None,
+                   'cuda_peak_bytes': torch.cuda.max_memory_allocated(self.device) if is_cuda else None,
+                   'cuda_peak_reserved_bytes': torch.cuda.max_memory_reserved(self.device) if is_cuda else None,
                    'gpu_utilization_mean': sum(self.utilization) / len(self.utilization) if self.utilization else None,
+                   'mem_utilization_mean': sum(self.mem_utilization) / len(self.mem_utilization) if self.mem_utilization else None,
+                   'gpu_mem_used_mb_max': max(self.mem_used_mb) if self.mem_used_mb else None,
                    'gpu_utilization_samples_total': len(self.utilization),
                    'gpu_utilization_samples': self._bounded_samples()}
         (self.directory / 'summary.json').write_text(json.dumps(summary, indent=2))

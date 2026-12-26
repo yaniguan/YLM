@@ -1,23 +1,27 @@
 """Controlled multi-seed TensorQA-v0 comparison: Frame Averaging & EquiLLM vs YLM (Option C channelwise + attn_sup + K=2).
 
-Evaluates seven symmetry-preserving architectures on the exact official `TensorQA-v0` benchmark
+Evaluates symmetry-preserving architectures on the exact official `TensorQA-v0` benchmark
 (`84,757` questions across `19,843` QM9 molecules; `32` random SO(3) rotations + O(3) reflections,
 verified via `src.provenance.build_provenance`):
-  1. frame_avg_minilm                  FrameAveragingBaseline (8 PCA canonical frames + Transformer)
-  2. equillm_minilm                    EquiLLMBaseline (O(3)-invariant bridge + 1o vector bypass, MiniLM)
-  3. equillm_matscibert                EquiLLMBaseline (O(3)-invariant bridge + 1o vector bypass, MatSciBERT)
-  4. ylm_optA_minilm                   YLM Option A (invariant cross-attention, MiniLM)
-  5. ylm_optC_cw_attn0p1_minilm        YLM Option C (`channelwise`) + `--attn_sup 0.1` (MiniLM)
-  6. ylm_optC_cw_attn0p1_matscibert    YLM Option C (`channelwise`) + `--attn_sup 0.1` (MatSciBERT)
-  7. ylm_optC_cw_k2_attn0p1_matscibert 2-layer interactive YLM (`n_cross_layers=2`) Option C (`channelwise`) + `--attn_sup 0.1` (MatSciBERT)
+  1. frame_avg_minilm                  FrameAveragingBaseline (8 PCA canonical frames + Transformer, attn_sup=0.0)
+  2. equillm_minilm                    EquiLLMBaseline (O(3)-invariant bridge + 1o vector bypass, MiniLM, attn_sup=0.0)
+  3. equillm_minilm_attn0p1            EquiLLMBaseline (O(3)-invariant bridge + 1o vector bypass, MiniLM, attn_sup=0.1)
+  4. equillm_matscibert                EquiLLMBaseline (O(3)-invariant bridge + 1o vector bypass, MatSciBERT, attn_sup=0.0)
+  5. equillm_matscibert_attn0p1        EquiLLMBaseline (O(3)-invariant bridge + 1o vector bypass, MatSciBERT, attn_sup=0.1)
+  6. ylm_optA_minilm                   YLM Option A (invariant cross-attention, MiniLM, attn_sup=0.0)
+  7. ylm_optC_cw_minilm                YLM Option C (`channelwise`, MiniLM, attn_sup=0.0)
+  8. ylm_optC_cw_attn0p1_minilm        YLM Option C (`channelwise`) + `--attn_sup 0.1` (MiniLM)
+  9. ylm_optC_cw_attn0p1_matscibert    YLM Option C (`channelwise`) + `--attn_sup 0.1` (MatSciBERT)
+ 10. ylm_optC_cw_k2_attn0p1_matscibert 2-layer interactive YLM (`n_cross_layers=2`) Option C (`channelwise`) + `--attn_sup 0.1` (MatSciBERT)
 
-All equivariant-irreps arms (`2..7`) share the exact same frozen 60-epoch official-v0 `Encoder`
+All equivariant-irreps arms (`2..10`) share the exact same frozen 60-epoch official-v0 `Encoder`
 (`checkpoints/v0/ylm_matscibert_s0.pt`, trained strictly on `TensorQA-v0` `train`), rotated during
 training and 32-rotation O(3) evaluation via exact Wigner-D representations `enc.irreps_out.D_from_matrix(Q)`.
 """
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import json
 import math
 import os
@@ -25,6 +29,7 @@ from pathlib import Path
 import pickle
 import sys
 import time
+from typing import Iterable, Mapping
 
 import numpy as np
 import torch
@@ -37,20 +42,85 @@ from src.attn_supervision import attention_supervision_loss  # noqa: E402
 from src.baselines import EquiLLMBaseline, FrameAveragingBaseline  # noqa: E402
 from src.encoder import Encoder  # noqa: E402
 from src.model import YLM  # noqa: E402
+from src.profiling import Profiler  # noqa: E402
 from src.provenance import build_provenance  # noqa: E402
 
 TASKS = {"dipole": 0, "force": 1}
 N_MAX = 29
 
 ARM_CATALOG = {
-    "frame_avg_minilm": {"kind": "frame_avg", "text": "minilm"},
-    "equillm_minilm": {"kind": "equillm", "text": "minilm"},
-    "equillm_matscibert": {"kind": "equillm", "text": "matscibert"},
+    "frame_avg_minilm": {"kind": "frame_avg", "text": "minilm", "attn_sup": 0.0},
+    "equillm_minilm": {"kind": "equillm", "text": "minilm", "attn_sup": 0.0},
+    "equillm_minilm_attn0p1": {"kind": "equillm", "text": "minilm", "attn_sup": 0.1},
+    "equillm_matscibert": {"kind": "equillm", "text": "matscibert", "attn_sup": 0.0},
+    "equillm_matscibert_attn0p1": {"kind": "equillm", "text": "matscibert", "attn_sup": 0.1},
     "ylm_optA_minilm": {"kind": "ylm", "option": "A", "c_tp_mode": "fully_connected", "attn_sup": 0.0, "k": 1, "text": "minilm"},
+    "ylm_optC_cw_minilm": {"kind": "ylm", "option": "C", "c_tp_mode": "channelwise", "attn_sup": 0.0, "k": 1, "text": "minilm"},
     "ylm_optC_cw_attn0p1_minilm": {"kind": "ylm", "option": "C", "c_tp_mode": "channelwise", "attn_sup": 0.1, "k": 1, "text": "minilm"},
     "ylm_optC_cw_attn0p1_matscibert": {"kind": "ylm", "option": "C", "c_tp_mode": "channelwise", "attn_sup": 0.1, "k": 1, "text": "matscibert"},
     "ylm_optC_cw_k2_attn0p1_matscibert": {"kind": "ylm", "option": "C", "c_tp_mode": "channelwise", "attn_sup": 0.1, "k": 2, "text": "matscibert"},
 }
+
+# (YLM arm, baseline arm) pairs that must share text encoder and pointer supervision weight.
+MATCHED_PAIRS: tuple[tuple[str, str], ...] = (
+    ("ylm_optC_cw_minilm", "equillm_minilm"),
+    ("ylm_optC_cw_attn0p1_minilm", "equillm_minilm_attn0p1"),
+    ("ylm_optC_cw_attn0p1_matscibert", "equillm_matscibert_attn0p1"),
+)
+PAIR_SPEC_KEYS: tuple[str, ...] = ("text", "attn_sup")
+PAIR_RUN_KEYS: tuple[str, ...] = ("epochs", "eval_rotations", "batch_size", "lr")
+
+
+def arm_attn_sup(spec: Mapping) -> float:
+    return float(spec.get("attn_sup", 0.0))
+
+
+def compute_arm_loss(
+    spec: Mapping,
+    y: torch.Tensor,
+    attn: torch.Tensor | None,
+    target_scaled: torch.Tensor,
+    atom: torch.Tensor,
+    task: torch.Tensor,
+    atom_mask: torch.Tensor,
+) -> torch.Tensor:
+    loss = ((y - target_scaled) ** 2).mean()
+    attn_sup = arm_attn_sup(spec)
+    if attn_sup > 0.0:
+        if attn is None:
+            raise ValueError(f"Arm spec requires attn_sup={attn_sup}, but model returned attn=None")
+        loss = loss + attn_sup * attention_supervision_loss(attn, atom, task, atom_mask)
+    return loss
+
+
+def assert_matched_supervision(arm_a: str, arm_b: str, catalog: Mapping[str, Mapping] = ARM_CATALOG) -> None:
+    if arm_a not in catalog:
+        raise ValueError(f"Unknown arm {arm_a!r}")
+    if arm_b not in catalog:
+        raise ValueError(f"Unknown arm {arm_b!r}")
+    spec_a, spec_b = catalog[arm_a], catalog[arm_b]
+    diffs = []
+    for key in PAIR_SPEC_KEYS:
+        va = arm_attn_sup(spec_a) if key == "attn_sup" else spec_a.get(key)
+        vb = arm_attn_sup(spec_b) if key == "attn_sup" else spec_b.get(key)
+        if va != vb:
+            diffs.append(f"{key}: {arm_a}={va!r} vs {arm_b}={vb!r}")
+    if diffs:
+        raise ValueError(f"Unmatched comparison pair ({arm_a}, {arm_b}): " + "; ".join(diffs))
+
+
+def matched_pairs(arms: Iterable[str], catalog: Mapping[str, Mapping] = ARM_CATALOG) -> list[tuple[str, str]]:
+    present = set(arms)
+    pairs = []
+    for arm_a, arm_b in MATCHED_PAIRS:
+        if arm_a in present and arm_b in present:
+            assert_matched_supervision(arm_a, arm_b, catalog=catalog)
+            pairs.append((arm_a, arm_b))
+    return pairs
+
+
+for _ylm_arm, _base_arm in MATCHED_PAIRS:
+    assert_matched_supervision(_ylm_arm, _base_arm, catalog=ARM_CATALOG)
 
 
 class PrecomputedIrrepsEncoder(nn.Module):
@@ -227,6 +297,13 @@ def evaluate_v0_arm(
     return out
 
 
+def _write_json_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.tmp.{os.getpid()}")
+    tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
+    os.replace(tmp_path, path)
+
+
 def run_comparison(argv=None) -> dict:
     ap = argparse.ArgumentParser(description="Controlled TensorQA-v0 comparison across symmetry-preserving baselines and YLM.")
     ap.add_argument("--labels", default="data/qm9_xtb.pkl")
@@ -243,6 +320,8 @@ def run_comparison(argv=None) -> dict:
     ap.add_argument("--tiny", action="store_true")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out-dir", default="results/v0_equivariant_comparison")
+    ap.add_argument("--profile-dir", default="", help="Optional profiling directory root (or 'on' for <out-dir>/<run_id>/profile)")
+    ap.add_argument("--profile-trace-steps", type=int, default=20)
     args = ap.parse_args(argv)
 
     out_dir = Path(args.out_dir)
@@ -316,55 +395,83 @@ def run_comparison(argv=None) -> dict:
 
             best_val = float("inf")
             best_sd = None
-            attn_sup = float(spec.get("attn_sup", 0.0))
+            attn_sup = arm_attn_sup(spec)
 
-            for ep in range(n_ep):
-                mdl.train()
-                perm = torch.randperm(len(train["mol"]))
-                for s in range(0, len(perm), bsz):
-                    idx = perm[s : s + bsz]
-                    m = train["mol"][idx]
-                    tx_i = train["text"][idx]
-                    tk = train["task"][idx].to(device)
-                    tgt = train["target"][idx].to(device)
-                    am = data["mask"][m].to(device)
-                    tx = data["text"][tx_i].to(device)
-                    tm = data["text_mask"][tx_i].to(device)
+            prof: Profiler | None = None
+            if args.profile_dir:
+                pdir = (out_dir / run_id / "profile") if args.profile_dir == "on" else (Path(args.profile_dir) / run_id)
+                prof = Profiler(pdir, device=device, trace_steps=args.profile_trace_steps)
 
-                    R = o3.rand_matrix().to(device)
-                    pr = data["pos"][m].to(device) @ R.T
-                    tgtr = tgt @ R.T
-                    if spec["kind"] == "frame_avg":
-                        y, attn = mdl(data["Z"][m].to(device), pr, am, tx, tm, tk)
-                    else:
-                        D = irreps_out.D_from_matrix(R.cpu()).to(device)
-                        xr = X_mol[m].to(device) @ D.T
-                        y, attn = mdl(xr, pr, am, tx, tm, tk)
+            def _phase(name: str):
+                return prof.phase(name) if prof is not None else nullcontext()
 
-                    loss = ((y - tgtr / scale_d[tk][:, None]) ** 2).mean()
-                    if attn_sup > 0.0 and attn is not None:
-                        loss = loss + attn_sup * attention_supervision_loss(attn, train["atom"][idx].to(device), tk, am)
-                    opt.zero_grad()
-                    loss.backward()
-                    torch.nn.utils.clip_grad_norm_(mdl.parameters(), 10.0)
-                    opt.step()
-                    sched.step()
+            try:
+                for ep in range(n_ep):
+                    mdl.train()
+                    if prof is not None:
+                        prof.epoch_start()
+                    perm = torch.randperm(len(train["mol"]))
+                    for s in range(0, len(perm), bsz):
+                        with _phase("data"):
+                            idx = perm[s : s + bsz]
+                            m = train["mol"][idx]
+                            tx_i = train["text"][idx]
+                            tk = train["task"][idx].to(device)
+                            tgt = train["target"][idx].to(device)
+                            at = train["atom"][idx].to(device)
+                            am = data["mask"][m].to(device)
+                            tx = data["text"][tx_i].to(device)
+                            tm = data["text_mask"][tx_i].to(device)
 
-                val = evaluate_v0_arm(
-                    mdl, spec["kind"], data, X_mol, irreps_out, splits["val"], scale,
-                    n_rot=1, batch_size=512, device=device,
-                )
-                vscore = val["dipole"]["mae"] / scale[0].item() + val["force"]["mae"] / scale[1].item()
-                if vscore < best_val:
-                    best_val = vscore
-                    best_sd = {k: v.detach().cpu().clone() for k, v in mdl.state_dict().items()}
-                if (ep + 1) % max(1, n_ep // 5) == 0 or ep == n_ep - 1:
-                    print(
-                        f"[{run_id}] ep {ep+1:02d}/{n_ep} | val dip_cos={val['dipole']['cosine']:.3f} "
-                        f"frc_mae={val['force']['mae']:.5f} frc_cos={val['force']['cosine']:.3f} "
-                        f"atom_acc={val['force']['atom_acc']:.3f} ({time.time()-t0:.0f}s)",
-                        flush=True,
+                            R = o3.rand_matrix().to(device)
+                            pr = data["pos"][m].to(device) @ R.T
+                            tgtr = tgt @ R.T
+                            if spec["kind"] == "frame_avg":
+                                zb = data["Z"][m].to(device)
+                                xr = None
+                            else:
+                                D = irreps_out.D_from_matrix(R.cpu()).to(device)
+                                xr = X_mol[m].to(device) @ D.T
+                                zb = None
+
+                        with _phase("forward"):
+                            if spec["kind"] == "frame_avg":
+                                y, attn = mdl(zb, pr, am, tx, tm, tk)
+                            else:
+                                y, attn = mdl(xr, pr, am, tx, tm, tk)
+                            loss = compute_arm_loss(spec, y, attn, tgtr / scale_d[tk][:, None], at, tk, am)
+
+                        with _phase("backward"):
+                            opt.zero_grad()
+                            loss.backward()
+                            torch.nn.utils.clip_grad_norm_(mdl.parameters(), 10.0)
+
+                        with _phase("optimizer"):
+                            opt.step()
+                            sched.step()
+
+                        if prof is not None:
+                            n_b = int(len(idx))
+                            prof.step_done(tokens=n_b, samples=n_b)
+
+                    val = evaluate_v0_arm(
+                        mdl, spec["kind"], data, X_mol, irreps_out, splits["val"], scale,
+                        n_rot=1, batch_size=512, device=device,
                     )
+                    vscore = val["dipole"]["mae"] / scale[0].item() + val["force"]["mae"] / scale[1].item()
+                    if vscore < best_val:
+                        best_val = vscore
+                        best_sd = {k: v.detach().cpu().clone() for k, v in mdl.state_dict().items()}
+                    if (ep + 1) % max(1, n_ep // 5) == 0 or ep == n_ep - 1:
+                        print(
+                            f"[{run_id}] ep {ep+1:02d}/{n_ep} | val dip_cos={val['dipole']['cosine']:.3f} "
+                            f"frc_mae={val['force']['mae']:.5f} frc_cos={val['force']['cosine']:.3f} "
+                            f"atom_acc={val['force']['atom_acc']:.3f} ({time.time()-t0:.0f}s)",
+                            flush=True,
+                        )
+            finally:
+                if prof is not None:
+                    prof.close()
 
             assert best_sd is not None
             mdl.load_state_dict({k: v.to(device) for k, v in best_sd.items()})
@@ -373,10 +480,13 @@ def run_comparison(argv=None) -> dict:
                 "status": "MEASURED",
                 "arm": arm_name,
                 "spec": spec,
+                "attn_sup": attn_sup,
                 "seed": seed,
                 "trainable_params": n_params,
                 "encoder_mode": "raw_pos_pca_8frames" if spec["kind"] == "frame_avg" else f"frozen_v0_60ep ({args.v0_ckpt})",
                 "epochs": n_ep,
+                "batch_size": bsz,
+                "lr": float(args.lr),
                 "eval_rotations": args.eval_rotations,
                 "wall_seconds": round(time.time() - t0, 2),
                 "test": evaluate_v0_arm(
@@ -404,21 +514,36 @@ def run_comparison(argv=None) -> dict:
                     eval_seed=0,
                 ),
             }
-            res_path.parent.mkdir(parents=True, exist_ok=True)
-            res_path.write_text(json.dumps(run_out, indent=2) + "\n", encoding="utf-8", newline="\n")
-            print(f"[SAVED] {res_path}", flush=True)
+            _write_json_atomic(res_path, run_out)
+            if lock_dir.exists():
+                lock_dir.rmdir()
+            print(
+                f"[DONE] {run_id}: test frc_mae={run_out['test']['force']['mae']:.5f} "
+                f"frc_cos={run_out['test']['force']['cosine']:.4f} atom_acc={run_out['test']['force']['atom_acc']:.4f} "
+                f"O3_eq={run_out['test_o3']['force']['eq_err_mean']:.2e}",
+                flush=True,
+            )
 
     return summarize_directory(out_dir)
 
 
 def summarize_directory(out_dir: Path) -> dict:
-    summary = {"status": "MEASURED", "arms": {}}
-    for arm_name in ARM_CATALOG:
+    summary: dict = {"status": "MEASURED", "arms": {}, "matched_pairs": [], "unmatched_pairs": []}
+    runs_by_arm: dict[str, list[dict]] = {}
+    for arm_name, catalog_spec in ARM_CATALOG.items():
         runs = []
         for p in sorted(out_dir.glob(f"{arm_name}_s*/results.json")):
-            runs.append(json.loads(p.read_text(encoding="utf-8")))
+            run_data = json.loads(p.read_text(encoding="utf-8"))
+            recorded_sup = arm_attn_sup(run_data.get("spec", {}))
+            expected_sup = arm_attn_sup(catalog_spec)
+            if recorded_sup != expected_sup:
+                raise ValueError(
+                    f"Stale or mismatched spec.attn_sup in {p}: recorded={recorded_sup}, catalog={expected_sup}"
+                )
+            runs.append(run_data)
         if not runs:
             continue
+        runs_by_arm[arm_name] = runs
 
         def _agg(sp_key: str, task_key: str, metric_key: str):
             vals = [r[sp_key][task_key][metric_key] for r in runs if r[sp_key][task_key][metric_key] is not None]
@@ -445,8 +570,52 @@ def summarize_directory(out_dir: Path) -> dict:
                 "eq_err_mean": float(np.mean([r["test_heldout_o3"]["force"]["eq_err_mean"] for r in runs])),
             },
         }
+
+    for ylm_arm, base_arm in matched_pairs(runs_by_arm.keys()):
+        ylm_runs = runs_by_arm[ylm_arm]
+        base_runs = runs_by_arm[base_arm]
+        reasons = []
+        ylm_seeds = sorted(int(r["seed"]) for r in ylm_runs)
+        base_seeds = sorted(int(r["seed"]) for r in base_runs)
+        if ylm_seeds != base_seeds:
+            reasons.append(f"seed sets differ: {ylm_arm}={ylm_seeds} vs {base_arm}={base_seeds}")
+        for key in PAIR_RUN_KEYS:
+            y_vals = {r[key] for r in ylm_runs if key in r}
+            b_vals = {r[key] for r in base_runs if key in r}
+            if y_vals and b_vals and y_vals != b_vals:
+                reasons.append(f"{key} differs: {ylm_arm}={sorted(y_vals)} vs {base_arm}={sorted(b_vals)}")
+            elif len(y_vals) > 1 or len(b_vals) > 1:
+                reasons.append(f"non-uniform {key} within arm")
+
+        if reasons:
+            summary["unmatched_pairs"].append({
+                "ylm": ylm_arm,
+                "baseline": base_arm,
+                "text": ARM_CATALOG[ylm_arm]["text"],
+                "attn_sup": arm_attn_sup(ARM_CATALOG[ylm_arm]),
+                "reasons": reasons,
+            })
+            continue
+
+        y_sum = summary["arms"][ylm_arm]
+        b_sum = summary["arms"][base_arm]
+        summary["matched_pairs"].append({
+            "ylm": ylm_arm,
+            "baseline": base_arm,
+            "text": ARM_CATALOG[ylm_arm]["text"],
+            "attn_sup": arm_attn_sup(ARM_CATALOG[ylm_arm]),
+            "seeds": ylm_seeds,
+            "epochs": int(ylm_runs[0]["epochs"]),
+            "delta_test_force_mae": round(y_sum["test"]["force_mae"]["mean"] - b_sum["test"]["force_mae"]["mean"], 5),
+            "delta_test_force_cos": round(y_sum["test"]["force_cos"]["mean"] - b_sum["test"]["force_cos"]["mean"], 5),
+            "delta_test_atom_acc": round(y_sum["test"]["atom_acc"]["mean"] - b_sum["test"]["atom_acc"]["mean"], 5),
+            "delta_heldout_force_mae": round(y_sum["test_heldout"]["force_mae"]["mean"] - b_sum["test_heldout"]["force_mae"]["mean"], 5),
+            "delta_heldout_force_cos": round(y_sum["test_heldout"]["force_cos"]["mean"] - b_sum["test_heldout"]["force_cos"]["mean"], 5),
+            "delta_heldout_atom_acc": round(y_sum["test_heldout"]["atom_acc"]["mean"] - b_sum["test_heldout"]["atom_acc"]["mean"], 5),
+        })
+
     if summary["arms"]:
-        (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
+        _write_json_atomic(out_dir / "summary.json", summary)
     return summary
 
 
